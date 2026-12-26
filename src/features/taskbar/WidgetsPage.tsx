@@ -1,3 +1,4 @@
+import { Gallery } from "./Gallery";
 import { useContext, useEffect, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { AnimatePresence } from "motion/react";
 import { Check, Plus, X } from "../../ui/iconset";
@@ -175,6 +176,7 @@ export function WidgetsPage() {
   const indexed = useContext(SearchIndexContext);
   return (
     <>
+      {!indexed && <Gallery renderPreview={id=><Versions id={id} s={s} zones={zones}/>}/>}
       <Group id="settings-taskbar-widgets">
         <SearchBoxRow s={s} />
         {PART_IDS.map((id) => (

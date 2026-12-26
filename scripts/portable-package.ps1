@@ -24,13 +24,12 @@ Windows user and PC that created it (DPAPI): elsewhere it does not open. API key
 Windows Credential Manager of each PC and have to be entered again there.
 
 In a folder Crest cannot write to (a locked share, Program Files) it still starts, keeps its
-data in your user profile like an installed copy, and updates open the download page.
+data in your user profile like an installed copy.
 
 crest-notify.exe sends your own notices to Crest from scripts and builds; add this folder to
 your PATH to call it by name.
 
-Updates: Settings, General, Updates downloads the new portable package, checks its
-signature and replaces Crest.exe and crest-notify.exe on restart.
+This unsigned build has no automatic updater. Close it before replacing the executables.
 
 An installed and a portable Crest on the same PC share one single-instance lock (only one
 runs at a time) and one "Start with Windows" entry: switching it on in one points it at

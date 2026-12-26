@@ -10,4 +10,15 @@
   ExecWait '"$INSTDIR\${MAINBINARYNAME}.exe" --restore-banners'
   ExecWait '"$INSTDIR\${MAINBINARYNAME}.exe" --restore-osd'
   ExecWait '"$INSTDIR\${MAINBINARYNAME}.exe" --restore-taskbar'
+  ; Autostart uses a different name from the installer. Preserve another
+  ; copy's registration and preserve the value across an in-place upgrade.
+  ${If} $UpdateMode <> 1
+    Push $0
+    ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Crest-Abhyuday06"
+    ${If} $0 == '$\"$INSTDIR\${MAINBINARYNAME}.exe$\"'
+    ${OrIf} $0 == "$INSTDIR\${MAINBINARYNAME}.exe"
+      DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Crest-Abhyuday06"
+    ${EndIf}
+    Pop $0
+  ${EndIf}
 !macroend

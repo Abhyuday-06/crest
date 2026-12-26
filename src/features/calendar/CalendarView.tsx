@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { motion } from "motion/react";
-import { ArrowClockwise, CalendarBlank, CaretLeft, CaretRight, SlidersHorizontal, VideoCamera, WarningCircle } from "../../ui/iconset";
+import { ArrowClockwise, Plus, CaretLeft, CaretRight, SlidersHorizontal, VideoCamera, WarningCircle } from "../../ui/iconset";
 import { content, spin } from "../../design/motion";
 import { formatAgo, formatTime } from "../../lib/format";
 import { HeaderActions, HeaderButton } from "../../notch/header";
@@ -10,6 +10,10 @@ import { settings } from "../../settings/store";
 import { Button, Empty, Skeleton } from "../../ui/controls";
 import { locale, t } from "../../i18n";
 import { agenda, dayLabel, firstWeekday, meetingLink, monthGrid, startOfDay } from "./model";
+import { EventEditor } from "./EventEditor";
+import {accounts,pending} from "./cloud";
+import { LOCAL, draft } from "./local";
+import { undoEdit, lastEdit } from "./localStore";
 import { calendar, joinMeeting, refreshCalendar, useCalendarViewer } from "./store";
 
 const DAYS = 7;
@@ -43,6 +47,8 @@ export function eventTime(e: CalendarEvent): string {
  */
 export function CalendarView() {
   useCalendarViewer();
+  const connected = Object.values(accounts.use()).some(Boolean);
+  const unsynced = pending.use().length;
   const sources = settings.use().calendar.sources;
   const { data, error, loading } = calendar.use();
   // The day the list starts from, picked in the month; null is today (so it moves on at midnight).
@@ -54,9 +60,13 @@ export function CalendarView() {
     return () => window.clearInterval(id);
   }, []);
 
+  const [editing, setEditing] = useState<CalendarEvent | null>(null);
+  const undo = lastEdit.use();
+  if (editing) return <EventEditor initial={editing} close={() => setEditing(null)} />;
   const actions = (
     <HeaderActions>
-      <HeaderButton label={t("Aktualisieren")} disabled={!sources.length} onClick={() => void refreshCalendar(true)}>
+      <HeaderButton label={t("Termin hinzufügen")} onClick={() => setEditing(draft(picked === null ? Math.ceil((Date.now()+1)/900000)*900000 : new Date(picked).setHours(9)))}><Plus size={14} /></HeaderButton>
+      <HeaderButton label={t("Aktualisieren")} disabled={!sources.length&&!connected} onClick={() => void refreshCalendar(true)}>
         <motion.span className="flex" animate={{ rotate: loading ? 360 : 0 }} transition={loading ? spin : { duration: 0 }}>
           <ArrowClockwise size={14} weight="bold" />
         </motion.span>
@@ -70,23 +80,6 @@ export function CalendarView() {
   const from = picked ?? startOfDay(now);
   const pick = (d: number) => setPicked(d === startOfDay(now) ? null : d);
 
-  // The month shows without a calendar too: the clock on Crest's bar opens here, and people look there for the date.
-  if (!sources.length) {
-    return (
-      <div className="flex h-full gap-5 px-5 pt-1 pb-2">
-        {actions}
-        <Month events={[]} colors={new Map()} now={now} picked={from} onPick={pick} />
-        <div className="min-w-0 flex-1">
-          <Empty
-            icon={CalendarBlank}
-            title={t("Kein Kalender verbunden")}
-            text={t("Füge einen ICS-Link (Google, Outlook, iCloud) oder ein CalDAV-Konto hinzu. Crest liest nur.")}
-            action={<Button onClick={() => navigate("settings", "calendar")}>{t("Kalender hinzufügen")}</Button>}
-          />
-        </div>
-      </div>
-    );
-  }
   if (!data) {
     return (
       <>
@@ -146,6 +139,7 @@ export function CalendarView() {
                       {e.title || t("(Ohne Titel)")}
                       {e.location && <span className="text-label-3"> · {e.location}</span>}
                     </span>
+                    {e.calendar === LOCAL && <Button onClick={() => setEditing(e)}>{t("Bearbeiten")}</Button>}
                     {link && (
                       <button aria-label={t("Beitreten")} className="pressable pressable-fill flex size-6 shrink-0 items-center justify-center rounded-full bg-fill-2 text-label" title={`${t("Beitreten")} · ${new URL(link).hostname}`} onClick={() => joinMeeting(e.id, link)}>
                         <VideoCamera size={13} weight="fill" />
@@ -159,7 +153,7 @@ export function CalendarView() {
         </div>
       </div>
       <div className="truncate pt-1 text-caption text-label-4" title={failText || undefined}>
-        {failing.length ? failText : formatAgo(now - data.fetchedAt)}
+        {undo && <Button onClick={undoEdit}>{t("Rückgängig")}</Button>} {unsynced ? t("Nicht synchronisiert")+" · "+unsynced : failing.length ? failText : sources.length||connected ? formatAgo(now - data.fetchedAt) : t("Lokal auf diesem Gerät")}
       </div>
     </motion.div>
   );

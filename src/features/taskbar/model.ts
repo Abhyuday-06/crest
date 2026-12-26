@@ -1,3 +1,4 @@
+import {extraNames,screenPrefs,type ScreenPrefs} from "./catalogue.ts";
 // Settings model of Crest's bar and the rules of its buttons and menus. Pure, so the saved shape can be repaired and the rules
 // tested without the app around them.
 
@@ -56,6 +57,14 @@ const EMPTY_DOUBLES: EmptyDouble[] = ["none", "desktop", "taskmgr"];
  * in `trayHidden` first in its order.
  */
 export interface TaskbarSettings {
+  screenPrefs: ScreenPrefs;
+  readingOnly: "cpu"|"ram"|"gpu"|null;
+  unified: boolean;
+  hideWindows: boolean;
+  clickOnly: boolean;
+  winTap: boolean;
+  altTab: boolean;
+  crestStart: boolean;
   enabled: boolean;
   /** Each bar slides off its screen while the window in front of its monitor touches it (autoHide.ts). */
   autoHide: boolean;
@@ -166,6 +175,14 @@ export type AppsOn = "own" | "main" | "all";
 const APPS_ONS: AppsOn[] = ["own", "main", "all"];
 
 export const TASKBAR_DEFAULTS: TaskbarSettings = {
+  screenPrefs: screenPrefs(null),
+  readingOnly: null,
+  unified: false,
+  hideWindows: false,
+  clickOnly: false,
+  winTap: false,
+  altTab: false,
+  crestStart: false,
   enabled: false,
   autoHide: false,
   activeScreenOnly: false,
@@ -241,7 +258,7 @@ const WIDGET_TOOLS: readonly string[] = PART_IDS.filter((p) => partTool(p) === p
 /** The tools a button on the bar can open: Crest's tools but those, then Find on screen, a page (tabs.ts findOnScreenTab). */
 export const TOOL_BUTTONS: readonly string[] = [...TOOL_IDS.filter((id) => !WIDGET_TOOLS.includes(id)), "find"];
 /** Every item a zone may hold. */
-const ITEMS: string[] = [...FIXED_ITEMS, "crest", "tray", "status", ...PART_IDS, ...TOOL_BUTTONS.map((id) => `tool:${id}`), ...SYS_IDS.map((id) => `sys:${id}`)];
+const ITEMS: string[] = [...Object.keys(extraNames).map(id=>`tool:${id}`),...FIXED_ITEMS, "crest", "tray", "status", ...PART_IDS, ...TOOL_BUTTONS.map((id) => `tool:${id}`), ...SYS_IDS.map((id) => `sys:${id}`)];
 
 /** Stato's styles: as on an iPhone and a Mac, as on Windows 11, Crest's icon set (Phosphor or Material, as the theme), or cells lit as
  *  the Battery widget's Cells version. */
@@ -330,6 +347,14 @@ export function normalizeTaskbar(v: unknown): TaskbarSettings {
   const zones = s.statusSeeded === true ? tray : withItem(tray, "status");
   const pinned = normalizeFavorites(s.pinned);
   return {
+    screenPrefs:screenPrefs(s.screenPrefs),
+    readingOnly: s.readingOnly === "cpu" || s.readingOnly === "ram" || s.readingOnly === "gpu" ? s.readingOnly : null,
+    unified: s.unified === true,
+    hideWindows: s.hideWindows === true,
+    clickOnly: s.clickOnly === true,
+    winTap: s.winTap === true,
+    altTab: s.altTab === true,
+    crestStart: s.crestStart === true,
     enabled: s.enabled === true,
     autoHide: s.autoHide === true,
     activeScreenOnly: s.activeScreenOnly === true,

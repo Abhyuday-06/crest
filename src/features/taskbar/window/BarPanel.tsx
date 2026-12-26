@@ -1,3 +1,5 @@
+import { ExtraPanel } from "./Extra";
+import {extraNames} from "../catalogue";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { AnimatePresence, animate, motion, useMotionValue, usePresence, type Transition } from "motion/react";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
@@ -28,6 +30,7 @@ import { TrayPanel } from "./TrayPanel";
 import { CryptoPanel } from "./CryptoPanel";
 import { RECYCLE_WARNING_ID, RecyclePanel } from "./RecyclePanel";
 import { DisksPanel, diskScan, panelDisks } from "./DisksPanel";
+import { Dashboard } from "./Unified";
 import { SearchPanel } from "./SearchPanel";
 import { levelRows } from "../disks";
 import { lazyView } from "../../../lib/lazyView";
@@ -105,6 +108,8 @@ function usePanelSize(shows: PanelContent, apps: number, widgets: number[], fold
   if (shows.kind === "widgets") return WIDGETS_SIZE(widgets, height, itemGap(shape));
   if (shows.kind === "quick") return page ? QUICK_PAGE_SIZE(page.rows, page.extra) : QUICK_SIZE(quick);
   if (shows.kind === "clock") return CLOCK_SIZE;
+  if (shows.kind === "extra") return {w:346,h:284};
+  if (shows.kind === "dashboard") return { w: 454, h: 422 };
   if (shows.kind === "search") return SEARCH_SIZE;
   if (shows.kind === "crypto") return CRYPTO_SIZE;
   if (shows.kind === "recycle") return RECYCLE_SIZE;
@@ -270,6 +275,8 @@ function Panel({
               ? t("Schnelleinstellungen")
               : open.content.kind === "disks"
                 ? t("Speicherplatz")
+                : open.content.kind === "extra" ? extraNames[open.content.id]
+                : open.content.kind === "dashboard" ? t("Übersicht")
                 : open.content.kind === "search"
                   ? t("Suchen oder öffnen")
                   : open.content.kind === "crypto"
@@ -325,6 +332,10 @@ function Panel({
                     <ToolPanel tool={open.content.tool} resizable />
                   ) : open.content.kind === "disks" ? (
                     <DisksPanel />
+                  ) : open.content.kind === "dashboard" ? (
+                    <Dashboard />
+                  ) : open.content.kind === "extra" ? (
+                    <ExtraPanel id={open.content.id}/>
                   ) : open.content.kind === "search" ? (
                     <SearchPanel />
                   ) : open.content.kind === "crypto" ? (

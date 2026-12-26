@@ -1,0 +1,8 @@
+{
+  "productName": "Crest (Abhyuday-06)",
+  "mainBinaryName": "crest",
+  "bundle": {
+    "publisher": "Abhyuday-06",
+    "windows": { "nsis": { "installMode": "currentUser" } }
+  }
+}

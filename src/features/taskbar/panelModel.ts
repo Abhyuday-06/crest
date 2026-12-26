@@ -1,3 +1,4 @@
+import { usageCards } from "./catalogue.ts";
 // The rules of the panel above Crest's bar: what it shows, which tools open in it, how big it is, and where an icon dragged onto
 // the bar lands. Pure, so they can be tested without the app around them.
 
@@ -17,6 +18,8 @@ export type PanelContent =
   | { kind: "quick" }
   | { kind: "disks" }
   | { kind: "clock" }
+  | { kind: "extra"; id: string }
+  | { kind: "dashboard" }
   | { kind: "search" }
   | { kind: "crypto" }
   | { kind: "recycle"; focus?: boolean }
@@ -50,7 +53,7 @@ export const PANEL_TOOLS: readonly string[] = [
 ];
 
 /** The tool's id, a folder's key, or the kind ("tray", "apps", "quick") for any other content: the panel crossfades when it changes. */
-export const panelKey = (c: PanelContent) => (c.kind === "tool" ? c.tool : c.kind === "folder" ? `folder:${c.id}` : c.kind);
+export const panelKey = (c: PanelContent) => (c.kind === "tool" ? c.tool : c.kind === "folder" || c.kind === "extra" ? `${c.kind}:${c.id}` : c.kind);
 /** The same content closes the panel on a second click, another takes its place. The kind counts too, so no tool id passes for the tray. */
 export const sameContent = (a: PanelContent, b: PanelContent) => a.kind === b.kind && panelKey(a) === panelKey(b);
 /**
@@ -67,7 +70,7 @@ export const opensInBar = (c: PanelContent) => c.kind !== "tool" || PANEL_TOOLS.
  * The tool the notch is told the panel shows (`bar://panel`): a tool's id, the Calendar for the clock's panel, whose calendar and notices
  * then reach the bar with the other tools' stores (barStores.ts panelStores), null for the rest.
  */
-export const reportedTool = (c: PanelContent | undefined): string | null => (c?.kind === "tool" ? c.tool : c?.kind === "clock" ? "calendar" : null);
+export const reportedTool = (c: PanelContent | undefined): string | null => (c?.kind === "tool" ? c.tool : c?.kind === "extra" && Object.hasOwn(usageCards,c.id) ? "usage" : c?.kind === "clock" || c?.kind === "dashboard" ? "calendar" : null);
 
 /**
  * The notch's record of what each bar's panel shows, by the bar window's label, after a `bar://panel` event (`taskbar_panel`,

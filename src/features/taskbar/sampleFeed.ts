@@ -93,6 +93,7 @@ export function sampleFeed(on: ClosedSettings["readings"]): BarFeed {
   if (on.net) readings.push({ id: "down", value: 2_400_000, level: 0 }, { id: "up", value: 180_000, level: 0 });
   if (on.temp) readings.push({ id: "temp", value: 54, level: 0, source: "cpu" });
   return {
+    reminder: null, pop: null,
     weather: { temp: 12, feels: 10, code: 2, wind: 9, day: true },
     weatherHours: [
       { time: `${day}T15:00`, temp: 13, code: 0, day: true },

@@ -11,7 +11,7 @@ interface Pad { lang: Language; texts: Partial<Record<Language, string>> }
 const pad = createStore<Pad>({ lang: "javascript", texts: {} }, { persist: "scratchpad" });
 pad.set((s) => ({ lang: LANGUAGES.includes(s?.lang) ? s.lang : "javascript", texts: typeof s?.texts === "object" && s.texts ? s.texts : {} }));
 
-const names: Record<Language, string> = { javascript: "JavaScript", typescript: "TypeScript", rust: "Rust", python: "Python", plain: "Nur Text" };
+const names: Record<Language, string> = { javascript: "JavaScript", typescript: "TypeScript", rust: "Rust", python: "Python", java: "Java", cpp: "C++", plain: "Nur Text" };
 const colors: Record<TokenKind, string | undefined> = {
   plain: undefined,
   comment: "var(--color-label-3)",

@@ -1,6 +1,7 @@
 // Apps, Crest's tools and the bar's widgets by name, for the bar's search. The panel hands in the lists (the Launcher's apps, the
 // tools that are on, the widgets with their names from partInfo), so this stays pure. Pure.
 
+import { score } from "../../desktop/commands.ts";
 import type { LauncherApp } from "../../launcher/apps.ts";
 import { searchApps } from "../../launcher/apps.ts";
 import type { PartId } from "../../../notch/row/parts.ts";
@@ -37,7 +38,10 @@ interface Names {
 /** The apps for the text, best first (searchApps, initials too); "Wechseln zu" on one already open, where Enter brings it forward. */
 export function appHits(apps: LauncherApp[], query: string, running: (id: string) => boolean, tr: Tr): Hit[] {
   if (!query.trim()) return [];
-  return searchApps(apps, query, 5).map((a) => ({
+  const matches = searchApps(apps, query, 5);
+  const guesses = matches.length || query.length < 4 ? [] : apps.filter(a => score(query, a.name) === 4).slice(0, 3);
+  return [...matches, ...guesses].map((a) => ({
+    ...(guesses.length ? { weak: true } : {}),
     key: `app:${a.id}`,
     kind: "app",
     title: a.name,

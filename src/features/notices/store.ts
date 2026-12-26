@@ -1,3 +1,4 @@
+import { enqueue,type WaitingCard } from "./burst";
 import { askNotch } from "../../lib/tauriTransport";
 import { isNotchWindow } from "../../lib/windowKind";
 import { createStore } from "../../lib/store";
@@ -114,7 +115,14 @@ function ingest(input: IncomingNotice, focus: boolean) {
   history.set((list) => addNotice(list, n, Date.now()));
   // The newest notice takes the closed notch; an update with the same replace key refreshes it there, without a sound.
   if (where === "pop") {
-    pop(n);
+    const bar = settings.get().taskbar;
+    const current = popping.get();
+    if (bar.enabled && bar.unified && current && !sameKey(current,n) && history.get().some(row=>row.id===current.id)) {
+      burst = enqueue(burst,n.id,Date.now(),new Set(history.get().map(row=>row.id)));
+    } else {
+      if (!bar.enabled || !bar.unified) burst=[];
+      pop(n);
+    }
     if (!inPlace) playNoticeSound();
   }
 }
@@ -204,13 +212,33 @@ if (isNotchWindow) {
   syncWindows();
 }
 
+let burst:WaitingCard[]=[];
+function nextCard() {
+  popping.set(null);
+  if (!burst.length) return;
+  queue=queue.then(async()=>{
+    const focus=await systemControls.focus().then(f=>f.active,()=>true);
+    if(popping.get()) return;
+    const {taskbar,notices}=settings.get();
+    const d=new Date();
+    while(burst.length) {
+      const item=burst.shift()!;
+      const n=history.get().find(row=>row.id===item.id);
+      if (!n || !taskbar.enabled || !taskbar.unified || !notices.enabled || item.until<=+d) continue;
+      const state={presenting:presentingNow(),now:d.getHours()*60+d.getMinutes(),fullscreen:fullscreen.get(),focus,focusMode:focusMode.get()};
+      if (route(n.appId,notices,state)==="pop") {pop(n);break;}
+    }
+  }).catch(()=>{burst=[];});
+}
+
 function pop(n: Notice) {
-  popping.set(n);
+  popping.set({...n,at:Date.now()});
   window.clearTimeout(popTimer);
-  popTimer = window.setTimeout(() => popping.set(null), POP_MS);
+  popTimer = window.setTimeout(nextCard, POP_MS);
 }
 
 export function dismissPop() {
+  burst=[];
   window.clearTimeout(popTimer);
   popping.set(null);
 }
@@ -236,7 +264,7 @@ function forgetToasts(ids: number[]) {
     .then(() => {
       history.set((list) => removeToasts(list, ids));
       const shown = popping.get();
-      if (shown && !history.get().includes(shown)) dismissPop();
+      if (shown && !history.get().some(row=>row.id===shown.id)) dismissPop();
     })
     .catch(console.error);
 }

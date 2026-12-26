@@ -1,0 +1,958 @@
+[
+  {
+    "id": "polar",
+    "category": "Finance",
+    "label": "Polar",
+    "item": "tool:extra_polar",
+    "variant": null,
+    "status": "configured-but-untested",
+    "url": "https://polar.sh/dashboard"
+  },
+  {
+    "id": "polar-chart",
+    "category": "Finance",
+    "label": "Polar chart",
+    "item": "tool:extra_polar-chart",
+    "variant": null,
+    "status": "configured-but-untested",
+    "url": "https://polar.sh/dashboard"
+  },
+  {
+    "id": "stripe",
+    "category": "Finance",
+    "label": "Stripe",
+    "item": "tool:extra_stripe",
+    "variant": null,
+    "status": "configured-but-untested",
+    "url": "https://dashboard.stripe.com"
+  },
+  {
+    "id": "stripe-chart",
+    "category": "Finance",
+    "label": "Stripe chart",
+    "item": "tool:extra_stripe-chart",
+    "variant": null,
+    "status": "configured-but-untested",
+    "url": "https://dashboard.stripe.com"
+  },
+  {
+    "id": "total-revenue",
+    "category": "Finance",
+    "label": "Total revenue",
+    "item": "tool:extra_total-revenue",
+    "variant": null,
+    "status": "partial"
+  },
+  {
+    "id": "lemon-squeezy",
+    "category": "Finance",
+    "label": "Lemon Squeezy",
+    "item": "tool:extra_lemon-squeezy",
+    "variant": null,
+    "status": "configured-but-untested",
+    "url": "https://app.lemonsqueezy.com"
+  },
+  {
+    "id": "lemon-squeezy-chart",
+    "category": "Finance",
+    "label": "Lemon Squeezy chart",
+    "item": "tool:extra_lemon-squeezy-chart",
+    "variant": null,
+    "status": "configured-but-untested",
+    "url": "https://app.lemonsqueezy.com"
+  },
+  {
+    "id": "paddle",
+    "category": "Finance",
+    "label": "Paddle",
+    "item": "tool:extra_paddle",
+    "variant": null,
+    "status": "configured-but-untested",
+    "url": "https://vendors.paddle.com"
+  },
+  {
+    "id": "paddle-chart",
+    "category": "Finance",
+    "label": "Paddle chart",
+    "item": "tool:extra_paddle-chart",
+    "variant": null,
+    "status": "configured-but-untested",
+    "url": "https://vendors.paddle.com"
+  },
+  {
+    "id": "gumroad",
+    "category": "Finance",
+    "label": "Gumroad",
+    "item": null,
+    "variant": null,
+    "status": "dashboard-only",
+    "url": "https://gumroad.com/dashboard"
+  },
+  {
+    "id": "gumroad-chart",
+    "category": "Finance",
+    "label": "Gumroad chart",
+    "item": null,
+    "variant": null,
+    "status": "dashboard-only",
+    "url": "https://gumroad.com/dashboard"
+  },
+  {
+    "id": "dodo-payments",
+    "category": "Finance",
+    "label": "Dodo Payments",
+    "item": "tool:extra_dodo-payments",
+    "variant": null,
+    "status": "configured-but-untested",
+    "url": "https://app.dodopayments.com"
+  },
+  {
+    "id": "dodo-payments-chart",
+    "category": "Finance",
+    "label": "Dodo Payments chart",
+    "item": "tool:extra_dodo-payments-chart",
+    "variant": null,
+    "status": "configured-but-untested",
+    "url": "https://app.dodopayments.com"
+  },
+  {
+    "id": "shopify",
+    "category": "Finance",
+    "label": "Shopify",
+    "item": "tool:extra_shopify",
+    "variant": null,
+    "status": "configured-but-untested",
+    "url": "https://admin.shopify.com"
+  },
+  {
+    "id": "shopify-chart",
+    "category": "Finance",
+    "label": "Shopify chart",
+    "item": "tool:extra_shopify-chart",
+    "variant": null,
+    "status": "configured-but-untested",
+    "url": "https://admin.shopify.com"
+  },
+  {
+    "id": "github",
+    "category": "Developer",
+    "label": "GitHub",
+    "item": "github",
+    "variant": "overview",
+    "status": "configured-but-untested"
+  },
+  {
+    "id": "github-inbox",
+    "category": "Developer",
+    "label": "GitHub inbox",
+    "item": "tool:extra_github-inbox",
+    "variant": null,
+    "status": "configured-but-untested",
+    "url": "https://github.com/notifications"
+  },
+  {
+    "id": "github-activity",
+    "category": "Developer",
+    "label": "GitHub activity",
+    "item": "github",
+    "variant": "today",
+    "status": "configured-but-untested"
+  },
+  {
+    "id": "custom-api",
+    "category": "Developer",
+    "label": "Custom API",
+    "item": "tool:extra_custom-api",
+    "variant": null,
+    "status": "configured-but-untested"
+  },
+  {
+    "id": "api-health",
+    "category": "Developer",
+    "label": "API health",
+    "item": "tool:extra_api-health",
+    "variant": null,
+    "status": "configured-but-untested"
+  },
+  {
+    "id": "resend",
+    "category": "Developer",
+    "label": "Resend",
+    "item": null,
+    "variant": null,
+    "status": "dashboard-only",
+    "url": "https://resend.com/emails"
+  },
+  {
+    "id": "linear",
+    "category": "Developer",
+    "label": "Linear",
+    "item": "tool:extra_linear",
+    "variant": null,
+    "status": "configured-but-untested",
+    "url": "https://linear.app"
+  },
+  {
+    "id": "supabase",
+    "category": "Developer",
+    "label": "Supabase",
+    "item": "tool:extra_supabase",
+    "variant": null,
+    "status": "configured-but-untested",
+    "url": "https://supabase.com/dashboard"
+  },
+  {
+    "id": "leetcode",
+    "category": "Developer",
+    "label": "LeetCode",
+    "item": "leetcode",
+    "variant": null,
+    "status": "configured-but-untested"
+  },
+  {
+    "id": "ai-limits",
+    "category": "AI",
+    "label": "AI limits",
+    "item": "rings",
+    "variant": null,
+    "status": "configured-but-untested"
+  },
+  {
+    "id": "claude-plan-usage",
+    "category": "AI",
+    "label": "Claude plan usage",
+    "item": null,
+    "variant": null,
+    "status": "dashboard-only",
+    "url": "https://claude.ai/settings/usage"
+  },
+  {
+    "id": "claude-code-session",
+    "category": "AI",
+    "label": "Claude Code session",
+    "item": null,
+    "variant": null,
+    "status": "dashboard-only",
+    "url": "https://claude.ai/settings/usage"
+  },
+  {
+    "id": "codex-usage",
+    "category": "AI",
+    "label": "Codex usage",
+    "item": "tool:extra_codex-usage",
+    "variant": null,
+    "status": "configured-but-untested"
+  },
+  {
+    "id": "deepseek-balance",
+    "category": "AI",
+    "label": "DeepSeek balance",
+    "item": "tool:extra_deepseek-balance",
+    "variant": null,
+    "status": "configured-but-untested"
+  },
+  {
+    "id": "gemini",
+    "category": "AI",
+    "label": "Gemini",
+    "item": "tool:extra_gemini",
+    "variant": null,
+    "status": "configured-but-untested"
+  },
+  {
+    "id": "grok",
+    "category": "AI",
+    "label": "Grok",
+    "item": null,
+    "variant": null,
+    "status": "dashboard-only",
+    "url": "https://console.x.ai"
+  },
+  {
+    "id": "glm",
+    "category": "AI",
+    "label": "GLM",
+    "item": "tool:extra_glm",
+    "variant": null,
+    "status": "configured-but-untested"
+  },
+  {
+    "id": "opencode-usage",
+    "category": "AI",
+    "label": "OpenCode usage",
+    "item": null,
+    "variant": null,
+    "status": "dashboard-only",
+    "url": "https://opencode.ai/auth"
+  },
+  {
+    "id": "opencode-plan-usage",
+    "category": "AI",
+    "label": "OpenCode plan usage",
+    "item": null,
+    "variant": null,
+    "status": "dashboard-only",
+    "url": "https://opencode.ai/auth"
+  },
+  {
+    "id": "cursor-usage",
+    "category": "AI",
+    "label": "Cursor usage",
+    "item": null,
+    "variant": null,
+    "status": "dashboard-only",
+    "url": "https://cursor.com/dashboard"
+  },
+  {
+    "id": "dub",
+    "category": "Analytics",
+    "label": "Dub",
+    "item": "tool:extra_dub",
+    "variant": null,
+    "status": "configured-but-untested",
+    "url": "https://app.dub.co"
+  },
+  {
+    "id": "plausible",
+    "category": "Analytics",
+    "label": "Plausible",
+    "item": "tool:extra_plausible",
+    "variant": null,
+    "status": "configured-but-untested",
+    "url": "https://plausible.io/sites"
+  },
+  {
+    "id": "datafast",
+    "category": "Analytics",
+    "label": "DataFast",
+    "item": "tool:extra_datafast",
+    "variant": null,
+    "status": "configured-but-untested",
+    "url": "https://datafa.st/dashboard"
+  },
+  {
+    "id": "google-search-console",
+    "category": "Analytics",
+    "label": "Google Search Console",
+    "item": null,
+    "variant": null,
+    "status": "dashboard-only",
+    "url": "https://search.google.com/search-console"
+  },
+  {
+    "id": "youtube",
+    "category": "Social",
+    "label": "YouTube",
+    "item": "tool:extra_youtube",
+    "variant": null,
+    "status": "configured-but-untested",
+    "url": "https://studio.youtube.com"
+  },
+  {
+    "id": "x",
+    "category": "Social",
+    "label": "X",
+    "item": "tool:extra_x",
+    "variant": null,
+    "status": "configured-but-untested",
+    "url": "https://x.com/i/account_analytics"
+  },
+  {
+    "id": "instagram",
+    "category": "Social",
+    "label": "Instagram",
+    "item": "tool:extra_instagram",
+    "variant": null,
+    "status": "configured-but-untested",
+    "url": "https://www.instagram.com/accounts/insights/"
+  },
+  {
+    "id": "tiktok",
+    "category": "Social",
+    "label": "TikTok",
+    "item": "tool:extra_tiktok",
+    "variant": null,
+    "status": "configured-but-untested",
+    "url": "https://www.tiktok.com/tiktokstudio/analytics"
+  },
+  {
+    "id": "stopwatch",
+    "category": "Productivity",
+    "label": "Stopwatch",
+    "item": "stopwatch",
+    "variant": null,
+    "status": "live"
+  },
+  {
+    "id": "countdown",
+    "category": "Productivity",
+    "label": "Countdown",
+    "item": "timer",
+    "variant": "countdown",
+    "status": "live"
+  },
+  {
+    "id": "breaks",
+    "category": "Productivity",
+    "label": "Breaks",
+    "item": "tool:extra_breaks",
+    "variant": null,
+    "status": "live"
+  },
+  {
+    "id": "currency",
+    "category": "Productivity",
+    "label": "Currency",
+    "item": "currency",
+    "variant": null,
+    "status": "configured-but-untested"
+  },
+  {
+    "id": "units",
+    "category": "Productivity",
+    "label": "Units",
+    "item": "tool:convert",
+    "variant": null,
+    "status": "live"
+  },
+  {
+    "id": "colour-picker",
+    "category": "Productivity",
+    "label": "Colour picker",
+    "item": "tool:colour",
+    "variant": null,
+    "status": "live"
+  },
+  {
+    "id": "to-do",
+    "category": "Productivity",
+    "label": "To do",
+    "item": "todo",
+    "variant": null,
+    "status": "live"
+  },
+  {
+    "id": "next-event",
+    "category": "Productivity",
+    "label": "Next event",
+    "item": "calendar",
+    "variant": null,
+    "status": "live"
+  },
+  {
+    "id": "day-timeline",
+    "category": "Productivity",
+    "label": "Day timeline",
+    "item": "timeline",
+    "variant": "fullday",
+    "status": "live"
+  },
+  {
+    "id": "screen-time",
+    "category": "Productivity",
+    "label": "Screen time",
+    "item": "screentime",
+    "variant": "hourly",
+    "status": "live"
+  },
+  {
+    "id": "pomodoro",
+    "category": "Productivity",
+    "label": "Pomodoro",
+    "item": "timer",
+    "variant": "ring",
+    "status": "partial"
+  },
+  {
+    "id": "timer",
+    "category": "Productivity",
+    "label": "Timer",
+    "item": "timer",
+    "variant": "countdown",
+    "status": "live"
+  },
+  {
+    "id": "to-dos",
+    "category": "Productivity",
+    "label": "To-dos",
+    "item": "tool:todos",
+    "variant": null,
+    "status": "live"
+  },
+  {
+    "id": "notes",
+    "category": "Productivity",
+    "label": "Notes",
+    "item": "note",
+    "variant": null,
+    "status": "live"
+  },
+  {
+    "id": "calendar",
+    "category": "Productivity",
+    "label": "Calendar",
+    "item": "clock",
+    "variant": "digital",
+    "status": "partial"
+  },
+  {
+    "id": "whatsapp",
+    "category": "Productivity",
+    "label": "WhatsApp",
+    "item": null,
+    "variant": null,
+    "status": "dashboard-only",
+    "url": "https://web.whatsapp.com"
+  },
+  {
+    "id": "processor",
+    "category": "System",
+    "label": "Processor",
+    "item": "readings",
+    "variant": "line",
+    "status": "live"
+  },
+  {
+    "id": "graphics",
+    "category": "System",
+    "label": "Graphics",
+    "item": "readings",
+    "variant": "dials",
+    "status": "live"
+  },
+  {
+    "id": "memory",
+    "category": "System",
+    "label": "Memory",
+    "item": "readings",
+    "variant": "bars",
+    "status": "live"
+  },
+  {
+    "id": "network",
+    "category": "System",
+    "label": "Network",
+    "item": "readings",
+    "variant": "net",
+    "status": "live"
+  },
+  {
+    "id": "battery",
+    "category": "System",
+    "label": "Battery",
+    "item": "battery",
+    "variant": "classic",
+    "status": "live"
+  },
+  {
+    "id": "uptime",
+    "category": "System",
+    "label": "Uptime",
+    "item": "tool:extra_uptime",
+    "variant": null,
+    "status": "live"
+  },
+  {
+    "id": "keep-awake",
+    "category": "System",
+    "label": "Keep awake",
+    "item": "keepawake",
+    "variant": "left",
+    "status": "live"
+  },
+  {
+    "id": "connection",
+    "category": "System",
+    "label": "Connection",
+    "item": "status",
+    "variant": null,
+    "status": "partial"
+  },
+  {
+    "id": "internet-address",
+    "category": "System",
+    "label": "Internet address",
+    "item": "tool:extra_internet-address",
+    "variant": null,
+    "status": "partial"
+  },
+  {
+    "id": "do-not-disturb",
+    "category": "System",
+    "label": "Do not disturb",
+    "item": "sys:dnd",
+    "variant": null,
+    "status": "live"
+  },
+  {
+    "id": "night-light",
+    "category": "System",
+    "label": "Night light",
+    "item": "tool:extra_night-light",
+    "variant": null,
+    "status": "live"
+  },
+  {
+    "id": "top-processor-apps",
+    "category": "System",
+    "label": "Top processor apps",
+    "item": "processes",
+    "variant": "cpu",
+    "status": "live"
+  },
+  {
+    "id": "top-memory-apps",
+    "category": "System",
+    "label": "Top memory apps",
+    "item": "processes",
+    "variant": "ram",
+    "status": "live"
+  },
+  {
+    "id": "tray",
+    "category": "System",
+    "label": "Tray",
+    "item": "tray",
+    "variant": null,
+    "status": "live"
+  },
+  {
+    "id": "keyboard-layout",
+    "category": "System",
+    "label": "Keyboard layout",
+    "item": "sys:input",
+    "variant": null,
+    "status": "live"
+  },
+  {
+    "id": "temperature",
+    "category": "System",
+    "label": "Temperature",
+    "item": "temps",
+    "variant": "history",
+    "status": "live"
+  },
+  {
+    "id": "quick-toggles",
+    "category": "System",
+    "label": "Quick toggles",
+    "item": "status",
+    "variant": null,
+    "status": "live"
+  },
+  {
+    "id": "brightness",
+    "category": "System",
+    "label": "Brightness",
+    "item": "tool:extra_brightness",
+    "variant": null,
+    "status": "live"
+  },
+  {
+    "id": "light-or-dark",
+    "category": "System",
+    "label": "Light or dark",
+    "item": "sys:theme",
+    "variant": null,
+    "status": "live"
+  },
+  {
+    "id": "notifications",
+    "category": "System",
+    "label": "Notifications",
+    "item": "sys:notifications",
+    "variant": null,
+    "status": "live"
+  },
+  {
+    "id": "show-desktop",
+    "category": "System",
+    "label": "Show desktop",
+    "item": "sys:desktop",
+    "variant": null,
+    "status": "live"
+  },
+  {
+    "id": "on-screen-keyboard",
+    "category": "System",
+    "label": "On-screen keyboard",
+    "item": "sys:keyboard",
+    "variant": null,
+    "status": "live"
+  },
+  {
+    "id": "day-progress",
+    "category": "System",
+    "label": "Day progress",
+    "item": "progress",
+    "variant": "day",
+    "status": "live"
+  },
+  {
+    "id": "month-progress",
+    "category": "System",
+    "label": "Month progress",
+    "item": "progress",
+    "variant": "month",
+    "status": "live"
+  },
+  {
+    "id": "year-progress",
+    "category": "System",
+    "label": "Year progress",
+    "item": "progress",
+    "variant": "year",
+    "status": "live"
+  },
+  {
+    "id": "battery-ring",
+    "category": "System",
+    "label": "Battery ring",
+    "item": "battery",
+    "variant": "ring",
+    "status": "live"
+  },
+  {
+    "id": "battery-core",
+    "category": "System",
+    "label": "Battery core",
+    "item": "battery",
+    "variant": "cells",
+    "status": "partial"
+  },
+  {
+    "id": "battery-dots",
+    "category": "System",
+    "label": "Battery dots",
+    "item": "battery",
+    "variant": "dots",
+    "status": "live"
+  },
+  {
+    "id": "battery-gauge",
+    "category": "System",
+    "label": "Battery gauge",
+    "item": "battery",
+    "variant": "gauge",
+    "status": "live"
+  },
+  {
+    "id": "device-batteries",
+    "category": "System",
+    "label": "Device batteries",
+    "item": "bluetooth",
+    "variant": "devices",
+    "status": "live"
+  },
+  {
+    "id": "world-clocks",
+    "category": "Clocks",
+    "label": "World clocks",
+    "item": "world",
+    "variant": "cities",
+    "status": "live"
+  },
+  {
+    "id": "week-and-year",
+    "category": "Clocks",
+    "label": "Week and year",
+    "item": "tool:extra_week-and-year",
+    "variant": null,
+    "status": "live"
+  },
+  {
+    "id": "world-time",
+    "category": "Clocks",
+    "label": "World time",
+    "item": "world",
+    "variant": "world",
+    "status": "live"
+  },
+  {
+    "id": "seven-day-strip",
+    "category": "Clocks",
+    "label": "Seven-day strip",
+    "item": "date",
+    "variant": "week",
+    "status": "partial"
+  },
+  {
+    "id": "sunrise-and-sunset",
+    "category": "Weather",
+    "label": "Sunrise and sunset",
+    "item": "weather",
+    "variant": "sun",
+    "status": "configured-but-untested"
+  },
+  {
+    "id": "moon",
+    "category": "Weather",
+    "label": "Moon",
+    "item": "tool:extra_moon",
+    "variant": null,
+    "status": "partial"
+  },
+  {
+    "id": "air-quality",
+    "category": "Weather",
+    "label": "Air quality",
+    "item": "tool:extra_air-quality",
+    "variant": null,
+    "status": "configured-but-untested",
+    "url": "https://www.iqair.com/air-quality-map"
+  },
+  {
+    "id": "weather",
+    "category": "Weather",
+    "label": "Weather",
+    "item": "weather",
+    "variant": "temp",
+    "status": "configured-but-untested"
+  },
+  {
+    "id": "weather-details",
+    "category": "Weather",
+    "label": "Weather details",
+    "item": "weather",
+    "variant": "details",
+    "status": "configured-but-untested"
+  },
+  {
+    "id": "forecast",
+    "category": "Weather",
+    "label": "Forecast",
+    "item": "weather",
+    "variant": "forecast",
+    "status": "configured-but-untested"
+  },
+  {
+    "id": "weather-at-a-glance",
+    "category": "Weather",
+    "label": "Weather at a glance",
+    "item": "clock",
+    "variant": "weather",
+    "status": "configured-but-untested"
+  },
+  {
+    "id": "hourly-weather",
+    "category": "Weather",
+    "label": "Hourly weather",
+    "item": "weather",
+    "variant": "hours",
+    "status": "configured-but-untested"
+  },
+  {
+    "id": "storage",
+    "category": "Apps and files",
+    "label": "Storage",
+    "item": "disk",
+    "variant": "all",
+    "status": "live"
+  },
+  {
+    "id": "recycle-bin",
+    "category": "Apps and files",
+    "label": "Recycle Bin",
+    "item": "sys:recycle",
+    "variant": null,
+    "status": "live"
+  },
+  {
+    "id": "screenshot",
+    "category": "Apps and files",
+    "label": "Screenshot",
+    "item": "tool:extra_screenshot",
+    "variant": null,
+    "status": "live"
+  },
+  {
+    "id": "apps",
+    "category": "Apps and files",
+    "label": "Apps",
+    "item": "tool:launcher",
+    "variant": null,
+    "status": "live"
+  },
+  {
+    "id": "recently-opened",
+    "category": "Apps and files",
+    "label": "Recently opened",
+    "item": "sys:recent",
+    "variant": null,
+    "status": "live"
+  },
+  {
+    "id": "search",
+    "category": "Apps and files",
+    "label": "Search",
+    "item": "sys:searchbox",
+    "variant": null,
+    "status": "live"
+  },
+  {
+    "id": "commands",
+    "category": "Apps and files",
+    "label": "Commands",
+    "item": "tool:extra_commands",
+    "variant": null,
+    "status": "partial"
+  },
+  {
+    "id": "coin-prices",
+    "category": "Stocks and crypto",
+    "label": "Coin prices",
+    "item": "crypto",
+    "variant": "coin",
+    "status": "configured-but-untested"
+  },
+  {
+    "id": "stock",
+    "category": "Stocks and crypto",
+    "label": "Stock",
+    "item": "crypto",
+    "variant": "stock",
+    "status": "configured-but-untested"
+  },
+  {
+    "id": "watchlist",
+    "category": "Stocks and crypto",
+    "label": "Watchlist",
+    "item": "crypto",
+    "variant": "portfolio",
+    "status": "configured-but-untested"
+  },
+  {
+    "id": "wallpaper",
+    "category": "Online and mail",
+    "label": "Wallpaper",
+    "item": "wallpaper",
+    "variant": "thumb",
+    "status": "live"
+  },
+  {
+    "id": "headlines",
+    "category": "Online and mail",
+    "label": "Headlines",
+    "item": "tool:extra_headlines",
+    "variant": null,
+    "status": "configured-but-untested",
+    "url": "https://news.google.com"
+  },
+  {
+    "id": "a-line-a-day",
+    "category": "Online and mail",
+    "label": "A line a day",
+    "item": "tool:extra_a-line-a-day",
+    "variant": null,
+    "status": "live"
+  },
+  {
+    "id": "gmail",
+    "category": "Online and mail",
+    "label": "Gmail",
+    "item": null,
+    "variant": null,
+    "status": "dashboard-only",
+    "url": "https://mail.google.com"
+  }
+]

@@ -1,3 +1,6 @@
+import { invoke } from "@tauri-apps/api/core";
+import {forScreen,extraNames} from "../catalogue";
+import { ExtraGlyph } from "./Extra";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type Dispatch, type DragEvent, type MouseEventHandler, type RefObject, type SetStateAction } from "react";
 import { AnimatePresence, motion, useMotionValue, useReducedMotion } from "motion/react";
 import { DotsThree, SquaresFour } from "../../../ui/iconset";
@@ -67,6 +70,8 @@ import { Tray, TrayDrop, trayLeave } from "./Tray";
 import { openUnread } from "./UnreadFaces";
 import { useAppFit } from "./useAppFit";
 import { useAutoHide } from "./useAutoHide";
+import { UnifiedPill } from "./Unified";
+import { unifiedZones } from "../unified";
 import { WidgetItem } from "./Widget";
 import { WidgetMenu } from "./WidgetMenu";
 
@@ -105,11 +110,13 @@ const menuKind = (b: BarButton, shift: boolean) => (shift || b.folder ? shiftMen
  */
 export function TaskbarWindow() {
   const s = settings.use();
-  const { zones: saved, height, iconSize, pinned, shape, trayShown, combine, flashing, middleClick, windowCount, wheelVolume, marks, startIcon } = s.taskbar;
+  const { zones: allZones, height, iconSize, pinned, shape: layoutShape, trayShown, combine, flashing, middleClick, windowCount, wheelVolume, marks, startIcon } = s.taskbar;
   // The site's demo lays the bar over its own page and keeps the bottom.
   const edge = barEdgeNow();
   // Without the buttons whose tool cannot open: the notch opens its first tool in place of one switched off there (widgets.ts toolShown).
-  const zones = shownZones(saved, s.tools);
+  const saved=forScreen(allZones,s.taskbar.screenPrefs,primary?"taskbar":getCurrentWebviewWindow().label);
+  const shape = s.taskbar.unified && (layoutShape==="capsule"||layoutShape==="tiles") ? "floating" : layoutShape;
+  const zones = shownZones(s.taskbar.unified ? unifiedZones(saved) : saved, s.tools);
   const { visible: trayVisible } = splitTray(trayState.use().icons, trayShown);
   const { groups, active } = barWindows.use();
   const decor = barDecor.use();
@@ -254,6 +261,7 @@ export function TaskbarWindow() {
     return [s.network && netGlyph(s.network), soundGlyph(s.sound), batteryGlyph(s.power)].filter(Boolean).length;
   });
   const fit = useAppFit(bar, {
+    balanced: s.taskbar.unified,
     zones,
     shape,
     size,
@@ -549,6 +557,11 @@ export function TaskbarWindow() {
   /** The search box's field, in the panel over its button. */
   const openSearch = (button: HTMLElement) => {
     setError(null);
+    if(isNative && (s.taskbar.crestStart||s.taskbar.unified)){
+      closePanel();
+      void invoke("desktop_open",{switcher:false}).catch(()=>togglePanel({kind:"search"},spanOf(button)));
+      return;
+    }
     togglePanel({ kind: "search" }, spanOf(button));
   };
 
@@ -679,7 +692,8 @@ export function TaskbarWindow() {
           magnify={mag}
           tile={tile()}
           // Windows' own Start and its Win+X menu, the bar held up while they come to the front; Windows may refuse, and nothing changes then.
-          onClick={() => {
+          onClick={(e) => {
+            if ((s.taskbar.crestStart || s.taskbar.unified) && !e.shiftKey) return openSearch(e.currentTarget);
             holdBriefly();
             void taskbar.shell("start").catch(() => {});
           }}
@@ -870,6 +884,7 @@ export function TaskbarWindow() {
       // As a widget: on the primary bar only.
       if (!primary) return null;
       const tool = toolOf(id);
+      const extra = Object.hasOwn(extraNames,tool);
       return (
         <Item
           {...item(id, t(toolInfo[tool].label))}
@@ -883,13 +898,19 @@ export function TaskbarWindow() {
             if (!free && afterDrag(e)) return;
             setError(null);
             setMenu(null);
+            if(extra) {
+              if(tool==="extra_screenshot") { void invoke("desktop_action",{action:"capture"}).catch(()=>setError({key:id,text:t("Nicht verfügbar")})); return; }
+              if(tool==="extra_commands") {openSearch(e.currentTarget);return;}
+              if(["extra_night-light","extra_brightness"].includes(tool)) {togglePanel({kind:"quick"},spanOf(e.currentTarget));return;}
+              togglePanel({kind:"extra",id:tool},spanOf(e.currentTarget)); return;
+            }
             openTool(tool, e.currentTarget);
           }}
           onPointerDown={free ? undefined : dragFrom(id)}
           // No menu of its own, as a widget: the Crest menu over the pointer.
           onContextMenu={(e) => setMenu({ kind: "crest", anchor: null, x: e.clientX, w: 0 })}
         >
-          <ToolGlyph tool={tool} size={trayIcon(size)} plus={look.look === "plus"} />
+          {extra ? <ExtraGlyph id={tool}/> : <ToolGlyph tool={tool} size={trayIcon(size)} plus={look.look === "plus"} />}
         </Item>
       );
     }
@@ -964,6 +985,7 @@ export function TaskbarWindow() {
           onMenu={(e) => setMenu({ kind: "crest", anchor: null, x: e.clientX, w: 0 })}
         />
       );
+    if (id === "crest" && s.taskbar.unified) return <UnifiedPill onMenu={openCrestMenu} paused={paused} />;
     if (id === "crest")
       return (
         <Item
@@ -1088,7 +1110,7 @@ export function TaskbarWindow() {
           onWheel={onWheel}
         >
           {/* Positioned, so it draws over the glass's canvas. The capsule puts the three zones in a row, as close as its buttons. */}
-          {shape === "capsule" ? (
+          {shape === "capsule" && !s.taskbar.unified ? (
             <motion.div {...slide}>
               <Capsule style={{ height, borderRadius: look.radius, background: look.background }} gap={between}>
                 {ZONES.map(([zone]) => zones[zone].map(place))}
@@ -1099,7 +1121,7 @@ export function TaskbarWindow() {
               {...slide}
               // Each side at least as wide as what it holds: a full side moves the centre aside rather than covering it, and the apps
               // go behind "…" only when the bar is full (fit.ts counts each side once).
-              className="relative grid grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)] px-1 text-label"
+              className={s.taskbar.unified ? "relative grid grid-cols-[1fr_auto_1fr] px-1 text-label" : "relative grid grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)] px-1 text-label"}
               style={{ ...slide.style, height, borderRadius: look.radius, background: tiles ? undefined : look.background }}
             >
               {ZONES.map(([zone, justify]) => (

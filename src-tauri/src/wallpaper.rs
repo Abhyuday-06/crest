@@ -379,6 +379,21 @@ mod platform {
         }
     }
 
+    pub(super) fn picture(x:i32,y:i32) -> Result<(String,u32),String> {
+        with(move |w| unsafe {
+            let color=w.GetBackgroundColor()?.0;
+            let mut primary=String::new();
+            for i in 0..w.GetMonitorDevicePathCount()? {
+                let id=HSTRING::from(take(w.GetMonitorDevicePathAt(i)?));
+                let Ok(r)=w.GetMonitorRECT(&id) else {continue};
+                let path=w.GetWallpaper(&id).map(take).unwrap_or_default();
+                if (r.left,r.top)==(x,y) {return Ok((path,color));}
+                if (r.left,r.top)==(0,0) {primary=path;}
+            }
+            Ok((primary,color))
+        })
+    }
+
     pub fn screens(_: &AppHandle) -> Result<Vec<Screen>, String> {
         read()
     }
@@ -564,5 +579,57 @@ mod tests {
         let screens = platform::read().unwrap();
         println!("{screens:#?}");
         assert!(screens.iter().filter(|s| s.primary).count() <= 1);
+    }
+}
+
+// No file path comes from a WebView. Only the colour of the current local
+// picture leaves Rust. Identical screens share the small bounded cache.
+#[cfg(windows)]
+#[tauri::command]
+pub async fn wallpaper_seed(window:tauri::WebviewWindow) -> Result<String,String> {
+    let display=window.current_monitor().ok().flatten();
+    let (x,y)=display.map(|m|(m.position().x,m.position().y)).unwrap_or_default();
+    blocking(move || {
+        use std::sync::{Mutex,OnceLock};
+        type Entry=(String,u64,Option<std::time::SystemTime>,String);
+        static CACHE:OnceLock<Mutex<Vec<Entry>>>=OnceLock::new();
+        let (path,color)=platform::picture(x,y)?;
+        let fallback=format!("#{:02x}{:02x}{:02x}",color&255,(color>>8)&255,(color>>16)&255);
+        if path.is_empty() || path.starts_with(r"\\") {return Ok(fallback);}
+        let Ok(meta)=std::fs::metadata(&path) else {return Ok(fallback)};
+        if !meta.is_file() || meta.len()>96*1024*1024 {return Ok(fallback);}
+        let stamp=meta.modified().ok();
+        let mut cache=CACHE.get_or_init(Default::default).lock().unwrap_or_else(|e|e.into_inner());
+        if let Some(hit)=cache.iter().find(|e|e.0==path && e.1==meta.len() && e.2==stamp) {return Ok(hit.3.clone());}
+        let Ok(reader)=image::ImageReader::open(&path).and_then(|r|r.with_guessed_format()) else {return Ok(fallback)};
+        let Ok((w,h))=reader.into_dimensions() else {return Ok(fallback)};
+        if w as u64 * h as u64 > 48_000_000 {return Ok(fallback);}
+        let Ok(pic)=image::ImageReader::open(&path).and_then(|r|r.with_guessed_format()).ok().and_then(|r|r.decode().ok()).ok_or(()) else {return Ok(fallback)};
+        let seed=sample_seed(&pic.thumbnail(48,48).to_rgb8()).unwrap_or(fallback);
+        if cache.len()>=8 {cache.remove(0);}
+        cache.push((path,meta.len(),stamp,seed.clone()));
+        Ok(seed)
+    }).await
+}
+
+#[cfg(any(windows,test))]
+fn sample_seed(pic:&image::RgbImage)->Option<String> {
+    let mut bins=[[0u32;4];512];
+    for p in pic.pixels() {
+        let [r,g,b]=p.0.map(u32::from);
+        let bin=&mut bins[((r>>5)*64+(g>>5)*8+(b>>5)) as usize];
+        for (c,value) in bin.iter_mut().zip([r,g,b,1]) { *c+=value; }
+    }
+    let [r,g,b,n]=bins.into_iter().filter(|v| v[3]>0).max_by_key(|&[r,g,b,n]| 48*n+r.max(g).max(b)-r.min(g).min(b))?;
+    Some(format!("#{:02x}{:02x}{:02x}",r/n,g/n,b/n))
+}
+
+#[test]
+fn solid_and_mixed_colours() {
+    for v in [0,127,255] {
+        let mut p=image::RgbImage::from_pixel(5,5,image::Rgb([v,v,v]));
+        assert_eq!(sample_seed(&p),Some(format!("#{v:02x}{v:02x}{v:02x}")));
+        for x in 0..5 { p.put_pixel(x,0,image::Rgb([255,0,0])); }
+        assert_eq!(sample_seed(&p).as_deref(),Some("#ff0000"));
     }
 }

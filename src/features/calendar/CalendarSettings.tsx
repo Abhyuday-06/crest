@@ -16,6 +16,7 @@ const setCalendar = (patch: (c: Config) => Partial<Config>) => updateSettings((s
 const horizonLabel = (m: number) => (m < 60 ? t("{n} Min.", { n: m }) : t("{n} Std.", { n: m / 60 }));
 
 /** Settings → Connections → Calendar: ICS links and CalDAV accounts, the notice before an event and the next-event part's horizon. */
+import {CloudSettings} from "./CloudSettings";
 export function CalendarSettings() {
   const c = settings.use().calendar;
   const status = calendar.use().data?.sources ?? [];
@@ -30,6 +31,7 @@ export function CalendarSettings() {
 
   return (
     <Group title={t("Kalender")} id="settings-calendar">
+      <CloudSettings/>
       {c.sources.map((s) => {
         const error = status.find((x) => x.id === s.id)?.error;
         const where = s.kind === "ics" ? s.host : `${s.user} · ${linkHost(s.url)}`;
@@ -39,7 +41,7 @@ export function CalendarSettings() {
             label={
               <span className="flex items-center gap-2">
                 <span className="size-2 shrink-0 rounded-full" style={{ background: s.color }} />
-                {s.name || where || t("Kalender")}
+                {s.name || where || t("Kalender")} · {t("Nur lesen")}
               </span>
             }
             hint={error ? <span className="text-orange">{t(calendarError[error] ?? "Abruf fehlgeschlagen")}</span> : `${s.kind === "ics" ? t("ICS-Link") : "CalDAV"} · ${where}`}
@@ -69,11 +71,12 @@ export function CalendarSettings() {
               id="calendar-notice"
               label={t("Mitteilung vor Terminen")}
               size="sm"
-              value={String(c.noticeMin) as "5" | "10"}
-              onChange={(v) => setCalendar(() => ({ noticeMin: v === "5" ? 5 : 10 }))}
+              value={String(c.noticeMin) as "5" | "10" | "30"}
+              onChange={(v) => setCalendar(() => ({ noticeMin: v === "30" ? 30 : v === "5" ? 5 : 10 }))}
               options={[
                 { value: "5", label: t("{n} Min.", { n: 5 }) },
                 { value: "10", label: t("{n} Min.", { n: 10 }) },
+                { value: "30", label: t("{n} Min.", { n: 30 }) },
               ]}
             />
           )}

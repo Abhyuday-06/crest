@@ -1,8 +1,14 @@
+import { invoke } from "@tauri-apps/api/core";
+import { isNative } from "../../../platform/native";
+import { timerActions } from "../../timer/store";
+import { quickHit, systemHits, ranked, type WindowEntry } from "../../desktop/commands";
+import { EventEditor } from "../../calendar/EventEditor";
+import type { CalendarEvent } from "../../../platform/services";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Calculator, Check, Clock, File, Folder, FolderOpen, GearSix, Globe, SlidersHorizontal, Sparkle, X, type Icon } from "../../../ui/iconset";
 import { Button, TextField } from "../../../ui/controls";
 import { english, locale, namesInEveryLanguage, t } from "../../../i18n";
-import { fileSearch, launcher, type FoundFile } from "../../../platform/services";
+import { taskbar, fileSearch, launcher, type FoundFile } from "../../../platform/services";
 import { fetchRates } from "../../../platform/portfolio";
 import { noWinApis } from "../../../platform/native";
 import { settings, updateSettings } from "../../../settings/store";
@@ -65,7 +71,15 @@ function loadRecent(): Recent[] {
  * the selected one (search/run.ts), Ctrl+Enter its second action. Fixed in size, so it never jumps while the text changes; with no
  * text, what was run lately and examples to try, as lumabar's. What a setting changed shows under the field, with Rückgängig.
  */
-export function SearchPanel() {
+export function SearchPanel({ dismiss }: { dismiss?: () => void } = {}) {
+  const close = dismiss ?? closePanel;
+  const [event, edit] = useState<CalendarEvent | null>(null);
+  const [docs, setDocs] = useState<Awaited<ReturnType<typeof taskbar.recent>> | null>(null);
+  useEffect(() => { if (isNative) void taskbar.recent().then(setDocs, () => {}); }, []);
+  const [windows, listed] = useState<WindowEntry[]>([]);
+  useEffect(() => {
+    if (isNative) void invoke<WindowEntry[]>("desktop_list").then(listed, () => {});
+  }, []);
   const s = settings.use();
   const engine = barEngine(s.productivity.search);
   const [query, setQuery] = useState("");
@@ -122,8 +136,8 @@ export function SearchPanel() {
 
   // Files from the index, for the last text only and once the typing pauses (search/files.ts). A panel opened again while it still
   // closes keeps its text, which is given again: its search may have been dropped.
-  const open = panel.use()?.content.kind === "search";
-  const searchFiles = useMemo(() => latestSearch((q) => fileSearch.find(q), (q, found) => setFiles({ q, found }), () => panel.get()?.content.kind !== "search"), []);
+  const open = panel.use()?.content.kind === "search" || !!dismiss;
+  const searchFiles = useMemo(() => latestSearch((q) => fileSearch.find(q), (q, found) => setFiles({ q, found }), () => !dismiss && panel.get()?.content.kind !== "search"), [dismiss]);
   useEffect(() => {
     if (open) searchFiles(query);
   }, [query, open, searchFiles]);
@@ -157,9 +171,12 @@ export function SearchPanel() {
     const themes = allThemes().map((th) => ({ id: th.id, name: th.name }));
     return arrange(
       [
+        quickHit(query, Date.now(), t),
+        ...ranked(windows,query).slice(0,4).map((w): Hit => ({key:"win:"+w.id, kind:"app", title:w.title, subtitle:w.app, action:{do:"window", id:w.id}, icon:{glyph:"path"}})),
         answerHit(query, { now: new Date(), locale: locale(), h12: s.units.clock === "12", zones, money }),
         ...appHits(apps, query, running, t),
         ...toolHits(query, tools, names),
+        ...(noWinApis?[]:systemHits(query)),
         ...settingHits(query, { ...names, themes }),
         ...widgetHits(query, widgets, s.taskbar.zones, names),
         ...(files.q === query ? fileHits(files.found, query) : []),
@@ -168,13 +185,17 @@ export function SearchPanel() {
         webOrPathHit(query, t),
       ].filter((h): h is Hit => h !== null),
     );
-  }, [query, apps, rates, s, engine, zones, files, askOn, everyLanguage]);
+  }, [query, windows, apps, rates, s, engine, zones, files, askOn, everyLanguage]);
 
   // A new list starts on its best row, unless a row was picked with the arrows or the pointer and is still there (files arrive
   // late: Enter must run what was picked). The selected row stays in view.
   const chosen = useRef<string | null>(null);
   const keys = hits.map((h) => h.key).join("\n");
-  useEffect(() => setSel(keepSelected(chosen.current, hits)), [keys]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const i = keepSelected(chosen.current, hits);
+    // Network actions always require a deliberate selection.
+    setSel(chosen.current !== hits[i]?.key && (hits[i]?.kind === "understand" || hits[i]?.kind === "web") ? -1 : i);
+  }, [keys, query]); // eslint-disable-line react-hooks/exhaustive-deps
   // In braces: Chromium's scrollIntoView now returns a Promise, which React would keep as the effect's clean-up and then call.
   useEffect(() => {
     list.current?.querySelector(`[data-row="${sel}"]`)?.scrollIntoView({ block: "nearest" });
@@ -212,10 +233,21 @@ export function SearchPanel() {
     }
   }, [keys, preview]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const show = (out: RunOutcome) => (out.close ? closePanel() : setOutcome(out.done || out.error ? out : null));
+  const show = (out: RunOutcome) => (out.close ? close() : setOutcome(out.done || out.error ? out : null));
   const run = async (i: number, alt = false) => {
     const action = alt ? hits[i]?.alt : hits[i]?.action;
     if (!action) return;
+    if (action.do === "event") return edit(action.event);
+    if (action.do === "window") {
+      await invoke("desktop_activate",{id:action.id}).then(close, () => setOutcome({ error: t("Fenster geschlossen") }));
+      return;
+    }
+    if (action.do === "countdown") {
+      timerActions.select(action.focus ? "focus" : "break", action.seconds);
+      timerActions.start();
+      close();
+      return;
+    }
     keepRecent({ text: query, ai: action.do === "understand" });
     if (action.do === "understand") return understand(action);
     show(await runAction(action, engine));
@@ -261,11 +293,12 @@ export function SearchPanel() {
     } else if (e.key === "Enter") {
       e.preventDefault();
       e.stopPropagation();
-      if (sel >= 0) void run(sel, e.ctrlKey);
+      if (sel >= 0 && !e.repeat && !e.nativeEvent.isComposing) void run(sel, e.ctrlKey);
     }
   };
 
-  const tries = ["12*8.5", "100 usd to eur", "time in tokyo", t("Wetter"), `${t("Lautstärke")} 30`, `${t("Höhe")} 44`];
+  if (event) return <EventEditor initial={event} close={close} />;
+  const tries = ["focus 25", "Gym Fri 7am", "18% of 240", "timer 10 min", "100 usd to eur", "time in tokyo", t("Wetter"), `${t("Lautstärke")} 30`, `${t("Höhe")} 44`];
   return (
     <div className="relative flex h-full flex-col gap-2 p-3" onKeyDownCapture={onKey}>
       <button
@@ -273,7 +306,7 @@ export function SearchPanel() {
         aria-label={t("Schließen")}
         className="pressable absolute top-2.5 right-2.5 z-10 flex h-7 w-7 items-center justify-center rounded-full text-label-3 hover:bg-fill-2 hover:text-label"
         onMouseDown={(e) => e.preventDefault()}
-        onClick={closePanel}
+        onClick={close}
       >
         <X size={14} weight="bold" />
       </button>
@@ -291,6 +324,7 @@ export function SearchPanel() {
                 selected={i === sel}
                 onPick={() => void run(i)}
                 onHover={() => {
+                  if(h.kind==="understand" || h.kind==="web")return;
                   chosen.current = h.key;
                   setSel(i);
                 }}
@@ -299,6 +333,15 @@ export function SearchPanel() {
           </>
         ) : (
           <div className="flex flex-col gap-2 p-1">
+            <div className="flex flex-wrap gap-1 pe-8">
+              {(s.taskbar.pinned ?? s.launcher.favorites ?? []).slice(0, 9).map(app => (
+                <button className="pressable max-w-36 truncate rounded-lg bg-fill-2 px-3 py-2 text-footnote hover:bg-fill-3" type="button" key={app.id}
+                  onClick={() => void runAction({do:"app",id:app.id},engine).then(show)}>{app.name}</button>
+              ))}
+            </div>
+            {docs && docs.groups.flatMap(g => g.items).filter(i => !i.separator).slice(0,3).map(i =>
+              <button type="button" className="pressable truncate rounded-lg px-2 py-1 text-start text-footnote hover:bg-fill-2" key={i.id}
+                onClick={() => void taskbar.jumpOpen(docs.token,i.id).then(close,()=>setDocs(null))}>{i.title}</button>)}
             {recent.length > 0 && (
               <>
                 <p className="pe-8 text-caption text-label-3">{t("Zuletzt gefragt")}</p>

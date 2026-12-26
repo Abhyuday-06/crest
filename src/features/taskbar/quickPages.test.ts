@@ -11,7 +11,8 @@ test("the Wi-Fi page says what keeps the list away before it lists", () => {
   assert.equal(wifiView(true, null, "settings"), "settings");
   assert.equal(wifiView(true, null, null), "loading");
   assert.equal(wifiView(true, null, "failed"), "failed"); // a first read that fails does not spin as loading
-  assert.equal(wifiView(true, null, "denied"), "failed");
+  assert.equal(wifiView(true, null, "denied"), "denied");
+  assert.equal(wifiView(true, list, "denied"), "denied");
   assert.equal(wifiView(true, { state: "ask", networks: [] }, null), "ask");
   assert.equal(wifiView(true, { state: "denied", networks: [] }, null), "denied");
   assert.equal(wifiView(true, { state: "none", networks: [] }, null), "none");

@@ -21,7 +21,8 @@ import { useDiscordCall } from "../discord/store";
 import { downloads } from "../downloads/store";
 import { useGithubOverview, useGithubViewer } from "../github/store";
 import { useLeetcodeViewer } from "../leetcode/store";
-import { history, scriptParts } from "../notices/store";
+import { calendarDue } from "../calendar/store";
+import { popping, history, scriptParts } from "../notices/store";
 import { RELEASE_CAPTURE_MS } from "../now-playing/Equalizer";
 import { useLyricLine } from "../now-playing/lyrics";
 import { powerState } from "../status/store";
@@ -110,7 +111,7 @@ function WeatherSource() {
 function TitleSource() {
   const s = settings.use(), music = s.music;
   // Only the title line draws this slice: the other versions read the song in the bar's own window and fetch no lyrics.
-  const line = variantOf(s.taskbar.variants, "title") === "text";
+  const line = s.taskbar.unified || variantOf(s.taskbar.variants, "title") === "text";
   const np = useNowPlaying();
   const sung = useLyricLine(np, line && music.titleLyrics, { roman: music.closedRoman === true, translation: music.closedTranslation === true });
   // As in the closed row: the sung line while the song plays, else title and artist.
@@ -142,7 +143,11 @@ function ReadingsSource() {
   const v = variantOf(s.taskbar.variants, "readings");
   // The part forced on: the bar shows readings with the notch's part off; the network's line reads the network with NET off too.
   // The battery goes while the bar shows it in the Battery widget or Stato (useReadings). No gaming: the bar hides over full-screen apps.
-  const readings = { ...closed.readings, net: closed.readings.net || v === "net" };
+  const selected = s.taskbar.readingOnly;
+  const readings = selected && v !== "net" ? {
+    ...closed.readings, cpu:selected==="cpu",ram:selected==="ram",gpu:selected==="gpu",
+    net:false,power:false,battery:false,temp:false,fan:false,
+  } : { ...closed.readings, net: closed.readings.net || v === "net" };
   useSlice("readings", useReadings({ ...closed, parts: { ...closed.parts, readings: true }, readings }, false, true));
   const { cpu, down, up } = system.use().history;
   // The history is filled linearly once a second when only the bar asks, every 2 to 3 s (design 2D); gaps go as null, since NaN crosses the bridge as JSON null.
@@ -274,9 +279,13 @@ const SOURCES: Partial<Record<PartId, () => ReactNode>> = {
  */
 export function WidgetSources(): ReactNode {
   language.use();
-  const { enabled, zones, variants } = settings.use().taskbar;
+  const { enabled, zones, variants, unified } = settings.use().taskbar;
   const live = sourcesOn.use();
-  const parts = barPartsFor(barWidgets(zones), enabled, live);
+  const due = calendarDue.use(), pop = popping.use();
+  useSlice("reminder", enabled && unified && live ? due : null);
+  useSlice("pop", enabled && unified && live ? pop : null);
+  const required:PartId[] = unified ? ["title","weather","calendar","bluetooth"] : [];
+  const parts = barPartsFor([...new Set([...barWidgets(zones),...required])], enabled, live);
   const key = parts.join();
   useEffect(() => barParts.set(parts), [key]);
   useEffect(() => () => barParts.set([]), []);

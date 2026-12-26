@@ -32,6 +32,7 @@ fn settings_page(page: &str) -> Option<&'static str> {
         "airplane" => Some("ms-settings:network-airplanemode"),
         "ethernet" => Some("ms-settings:network-ethernet"),
         "wifi" => Some("ms-settings:network-wifi"),
+        "networks" => Some("ms-availablenetworks:"),
         "bluetooth" => Some("ms-settings:bluetooth"),
         "location" => Some("ms-settings:privacy-location"),
         "microphone" => Some("ms-settings:privacy-microphone"),
@@ -48,7 +49,8 @@ fn settings_page(page: &str) -> Option<&'static str> {
 /// Opens one of Windows' settings pages named by `settings_page`.
 #[tauri::command(async)]
 pub fn taskbar_settings(page: String) -> Result<(), String> {
-    crate::open_url(settings_page(&page).ok_or("unknown")?)
+    let opened = crate::open_url(settings_page(&page).ok_or("unknown")?);
+    if page == "networks" && opened.is_err() { crate::open_url("ms-settings:network-wifi") } else { opened }
 }
 
 #[cfg(test)]
@@ -64,6 +66,7 @@ mod tests {
         assert_eq!(settings_page("saver"), Some("ms-settings:batterysaver"));
         assert_eq!(settings_page("airplane"), Some("ms-settings:network-airplanemode"));
         assert_eq!(settings_page("ethernet"), Some("ms-settings:network-ethernet"));
+        assert_eq!(settings_page("networks"), Some("ms-availablenetworks:"));
         assert_eq!(settings_page("wifi"), Some("ms-settings:network-wifi"));
         assert_eq!(settings_page("bluetooth"), Some("ms-settings:bluetooth"));
         assert_eq!(settings_page("location"), Some("ms-settings:privacy-location"));

@@ -925,6 +925,7 @@ function Updates() {
 
   return (
     <Group title={t("Updates")} id="settings-updates">
+      <Row icon="info" label={`Crest · ${import.meta.env.CREST_REV}`} hint="https://github.com/Abhyuday-06/crest" />
       <Row icon="info" label={t("Version {v}", { v: u.current ?? "–" })} hint={status}>
         {!u.external && (
           <Button disabled={busy} onClick={() => void checkForUpdate()}>
@@ -988,18 +989,8 @@ function Updates() {
   );
 }
 
-/** The anonymous daily count (src/lib/dailyCount.ts), here and in the first-run setup; the hint says all that goes out. */
 export function CountRow() {
-  const on = settings.use().updates.count;
-  return (
-    <Row
-      icon="monitoring"
-      label={t("Diese Installation mitzählen")}
-      hint={t("Einmal am Tag an crestisland.app: nur Version, Windows oder macOS und woher Crest stammt. Keine Kennung; das Land ergibt sich aus der IP, die nicht gespeichert wird.")}
-    >
-      <Switch label={t("Diese Installation mitzählen")} checked={on} onChange={(count) => updateSettings((cur) => ({ updates: { ...cur.updates, count } }))} />
-    </Row>
-  );
+  return null;
 }
 
 /** Copies a plain-text block for bug reports (diagnostics.ts): versions, Windows, monitors, settings and error codes only. */

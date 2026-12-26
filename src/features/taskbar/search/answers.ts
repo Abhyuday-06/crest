@@ -32,7 +32,8 @@ const LINKS = new Set(["in", "a", "at", "en", "de", "di", "em", "no", "na", "в"
 export function answerHit(query: string, ctx: AnswerContext): Hit | null {
   const text = query.trim();
   if (DIGIT.test(text) && WORK.test(text) && !DATE.test(text)) {
-    const line = evaluate(text, { now: ctx.now, money: ctx.money }).lines[0];
+    const expression = text.replace(/^(\d+(?:\.\d+)?)\s*%\s+of\s+(\d+(?:\.\d+)?)$/i, "$1*$2/100");
+    const line = evaluate(expression, { now: ctx.now, money: ctx.money }).lines[0];
     if (line?.kind === "value") {
       const shown = formatValue(line.value, ctx.locale);
       if (fold(shown) !== fold(text)) return { key: "answer", kind: "answer", title: shown, subtitle: text, icon: { glyph: "calc" }, action: { do: "copy", text: shown } };

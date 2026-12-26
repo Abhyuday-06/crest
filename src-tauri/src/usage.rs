@@ -1,24 +1,5 @@
-//! AI usage: plan limits of locally signed-in AI tools (like OmniNotch).
-//! Only reads what the tools already stored on this PC. Tokens are never written
-//! back or shared.
-//!
-//! - Claude (Claude Code): `api.anthropic.com/api/oauth/usage` with the OAuth token from
-//!   `~/.claude/.credentials.json`, or, once that has expired, with the Claude desktop app's own sign-in (Windows),
-//!   which the app renews while in use. Neither is ever renewed here. Strictly rate-limited → 5 min cache, pause after 429
-//!   (Retry-After, at least 30 s; 2 min growing to 30 without one). The last good result is kept
-//!   on disk so a restart doesn't query right away and never shows an empty error.
-//! - ChatGPT (Codex CLI): live `chatgpt.com/backend-api/wham/usage` with `~/.codex/auth.json`,
-//!   fallback: last `rate_limits` entry in `~/.codex/sessions/**.jsonl`.
-//! - Antigravity (`agy` CLI): asks the CLI itself (`agy -p /usage --output-format json`,
-//!   tested with agy 1.3.3), so its login is never read here. Starting the CLI takes a
-//!   few seconds → 5 min cache.
-//! - Cursor: monthly requests via `cursor.com/api/usage` with the Cursor app's login.
-//! - OpenRouter, DeepSeek, Z.ai: credits, balance and coding-plan limits with an API key the
-//!   user saved in Credential Manager (see secrets.rs).
-//!
-//! Every provider shares one rule for 429 answers (usage_backoff.rs) and keeps its last good
-//! reading on any error. Token counts and cost from the local logs: usage_logs.rs.
-
+//! Usage summaries from user-enabled local metrics, the agy usage command,
+//! or explicitly configured API keys. No third-party login discovery.
 #[path = "usage_backoff.rs"]
 mod backoff;
 #[path = "usage_logs.rs"]
@@ -29,7 +10,6 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use base64::Engine;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::{AppHandle, Manager, State};
@@ -69,7 +49,6 @@ fn key_name(id: &str) -> Option<&'static str> {
         "openrouter" => Some("ai.openrouter"),
         "deepseek" => Some("usage.deepseek"),
         "zai" => Some("usage.zai"),
-        "claude" => Some(CLAUDE_WEB_KEY),
         _ => None,
     }
 }
@@ -171,10 +150,10 @@ async fn usage_one(id: &str, state: &UsageState) -> (Provider, bool) {
         }
     }
     let result = match id.as_str() {
-        "claude" => fetch_claude().await,
+        // Never read a third-party login or browser session in this build.
+        "claude" | "cursor" => Err(Fail::new("not-found")),
         "codex" => fetch_codex().await,
         "gemini" => fetch_gemini().await,
-        "cursor" => fetch_cursor().await,
         "openrouter" => fetch_openrouter().await,
         "deepseek" => fetch_deepseek().await,
         _ => fetch_zai().await,
@@ -301,33 +280,7 @@ fn parse_retry_after(value: &str, now: u64) -> Option<u64> {
     Some(at.saturating_sub(now))
 }
 
-// ---------- Claude ----------
-
-async fn fetch_claude_cli() -> Result<Provider, Fail> {
-    let creds = read_json(&claude_dir().join(".credentials.json")).or_else(claude_keychain).ok_or("not-found")?;
-    let oauth = &creds["claudeAiOauth"];
-    let token = oauth["accessToken"].as_str().ok_or("not-signed-in")?;
-    // The file is refreshed only by the Claude Code CLI; the desktop app keeps its own sign-in (fetch_claude tries it next).
-    if oauth["expiresAt"].as_u64().is_some_and(|exp| exp < now_ms()) {
-        return Err("claude-expired".into());
-    }
-    claude_oauth_usage(token, oauth["subscriptionType"].as_str().map(capitalize)).await
-}
-
-/// The plan limits for an OAuth token of Claude Code or of the desktop app (the same endpoint takes both).
-async fn claude_oauth_usage(token: &str, plan: Option<String>) -> Result<Provider, Fail> {
-    let res = client()?
-        .get("https://api.anthropic.com/api/oauth/usage")
-        .bearer_auth(token)
-        .header("anthropic-beta", "oauth-2025-04-20")
-        .send()
-        .await
-        .map_err(|_| Fail::new("offline"))?;
-    check(&res).map_err(|e| if e.code == "expired" { Fail::new("claude-expired") } else { e })?;
-    let body: Value = res.json().await.map_err(|_| Fail::new("failed"))?;
-    Ok(Provider { plan, windows: claude_windows(&body), ..Provider::new("claude") })
-}
-
+#[cfg(test)]
 /// Claude's limit windows, the same fields from the CLI's endpoint and from claude.ai's own.
 fn claude_windows(body: &Value) -> Vec<Window> {
     [("five_hour", "session", 5 * 3600), ("seven_day", "weekly", 7 * 86_400), ("seven_day_opus", "weekly-opus", 7 * 86_400), ("seven_day_sonnet", "weekly-sonnet", 7 * 86_400)]
@@ -344,94 +297,14 @@ fn claude_windows(body: &Value) -> Vec<Window> {
         .collect()
 }
 
-/// Where the claude.ai session key pasted in Settings lives (Credential Manager or Keychain).
-const CLAUDE_WEB_KEY: &str = "usage.claude-web";
-
-/// The CLI's sign-in first. Without a valid one, the desktop app's (Windows), which the app renews by itself while in
-/// use, then the claude.ai session key from Settings. No sign-in is ever renewed or written here: a renewal would spend a
-/// refresh token the CLI or the app still holds and sign it out.
-async fn fetch_claude() -> Result<Provider, Fail> {
-    let e = match fetch_claude_cli().await {
-        Err(e) => e,
-        ok => return ok,
-    };
-    if matches!(e.code.as_str(), "not-found" | "not-signed-in" | "claude-expired") {
-        if let Some((token, plan)) = claude_desktop_token() {
-            match claude_oauth_usage(&token, plan).await {
-                Err(d) if d.code == "claude-expired" => {}
-                other => return other,
-            }
-        }
-    }
-    let key = crate::secrets::read(CLAUDE_WEB_KEY).filter(|k| !k.trim().is_empty());
-    match key {
-        Some(key) if web_instead(&e.code, true) => fetch_claude_web(key.trim()).await,
-        _ => Err(e),
-    }
-}
-
+#[cfg(test)]
 /// Whether Claude's reading goes on to the saved claude.ai key (`web_key`) after the CLI's answer `code`: without a usable CLI login,
 /// and on a 429 too, which that endpoint gives for every program reading the same login while claude.ai answers on its own (#170).
 fn web_instead(code: &str, web_key: bool) -> bool {
     web_key && matches!(code, "not-found" | "not-signed-in" | "claude-expired" | "rate-limited")
 }
 
-/// The Claude desktop app's sign-in: `oauth:tokenCacheV2` in its config.json, sealed with the key in its Local State
-/// (wrapped with DPAPI for this user, as every Electron app on Windows does). Read only, the newest profile first.
-#[cfg(windows)]
-fn claude_desktop_token() -> Option<(String, Option<String>)> {
-    use windows::Win32::Foundation::{LocalFree, HLOCAL};
-    use windows::Win32::Security::Cryptography::{CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB};
-    let unprotect = |data: &[u8]| -> Option<Vec<u8>> {
-        let input = CRYPT_INTEGER_BLOB { cbData: data.len() as u32, pbData: data.as_ptr() as *mut u8 };
-        let mut out = CRYPT_INTEGER_BLOB::default();
-        unsafe {
-            CryptUnprotectData(&input, None, None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut out).ok()?;
-            let bytes = std::slice::from_raw_parts(out.pbData, out.cbData as usize).to_vec();
-            let _ = LocalFree(Some(HLOCAL(out.pbData as *mut _)));
-            Some(bytes)
-        }
-    };
-    let b64 = base64::engine::general_purpose::STANDARD;
-    let now = now_ms();
-    claude_desktop_profiles().iter().find_map(|dir| {
-        let config = read_json(&dir.join("config.json"))?;
-        // V2 is the one the app keeps current, cleared entries after a sign-out included.
-        let sealed = config.get("oauth:tokenCacheV2").or_else(|| config.get("oauth:tokenCache"))?.as_str()?;
-        let state = read_json(&dir.join("Local State"))?;
-        let wrapped = b64.decode(state["os_crypt"]["encrypted_key"].as_str()?).ok()?;
-        let key = unprotect(wrapped.strip_prefix(b"DPAPI")?)?;
-        let cache = serde_json::from_slice(&open_chromium_secret(&key, &b64.decode(sealed).ok()?)?).ok()?;
-        desktop_token(&cache, config["lastKnownAccountUuid"].as_str().unwrap_or(""), now)
-    })
-}
-
-/// The Mac app seals its sign-in with a Keychain key ("Claude Safe Storage"); reading that asks the user, so it isn't.
-#[cfg(not(windows))]
-fn claude_desktop_token() -> Option<(String, Option<String>)> {
-    None
-}
-
-/// Where the desktop app keeps its profile: the classic install, the Store package, and the newer Claude-Data folders.
-#[cfg(windows)]
-fn claude_desktop_profiles() -> Vec<PathBuf> {
-    let env = |v: &str| std::env::var_os(v).map(PathBuf::from).unwrap_or_default();
-    let (roaming, local) = (env("APPDATA"), env("LOCALAPPDATA"));
-    let subdirs = |dir: PathBuf| std::fs::read_dir(dir).map(|r| r.flatten().map(|e| e.path()).collect::<Vec<_>>()).unwrap_or_default();
-    let mut dirs = vec![roaming.join("Claude")];
-    for package in subdirs(local.join("Packages")) {
-        let name = package.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
-        if name.starts_with("claude_") || name.starts_with("anthropicpbc.claude_") {
-            dirs.push(package.join("LocalCache").join("Roaming").join("Claude"));
-        }
-    }
-    dirs.extend(subdirs(local.join("Claude-Data")));
-    let modified = |d: &PathBuf| std::fs::metadata(d.join("config.json")).and_then(|m| m.modified()).ok();
-    dirs.retain(|d| modified(d).is_some());
-    dirs.sort_by_key(|d| std::cmp::Reverse(modified(d)));
-    dirs
-}
-
+#[cfg(test)]
 /// Chromium's os_crypt value: "v10", a 12-byte nonce, then the AES-256-GCM ciphertext with its 16-byte tag.
 #[cfg_attr(not(windows), allow(dead_code))]
 fn open_chromium_secret(key: &[u8], sealed: &[u8]) -> Option<Vec<u8>> {
@@ -443,6 +316,7 @@ fn open_chromium_secret(key: &[u8], sealed: &[u8]) -> Option<Vec<u8>> {
 /// From the desktop app's token cache, a valid token for api.anthropic.com that can read the profile (the usage endpoint
 /// needs `user:profile`), of the account signed in now, and its plan. With several, the one with the fewest scopes.
 /// Keys look like "acct:<account>|<client>:<organization>:https://api.anthropic.com:<scopes>".
+#[cfg(test)]
 #[cfg_attr(not(windows), allow(dead_code))]
 fn desktop_token(cache: &Value, account: &str, now: u64) -> Option<(String, Option<String>)> {
     const HOST: &str = ":https://api.anthropic.com:";
@@ -459,34 +333,7 @@ fn desktop_token(cache: &Value, account: &str, now: u64) -> Option<(String, Opti
         .map(|(_, token, plan)| (token.to_string(), plan.map(capitalize)))
 }
 
-/// claude.ai's own usage page with the session key: the organizations, then the usage of the one with a chat plan.
-/// Not a documented API, so it may change; a rejected key reads as "bad-key" and points to Settings.
-async fn fetch_claude_web(key: &str) -> Result<Provider, Fail> {
-    let client = client()?;
-    let get = |url: String| {
-        client
-            .get(url)
-            .header("Cookie", format!("sessionKey={key}"))
-            .header("Accept", "application/json")
-            // claude.ai turns away requests without a browser's User-Agent.
-            .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
-            .send()
-    };
-    let res = get("https://claude.ai/api/organizations".into()).await.map_err(|_| Fail::new("offline"))?;
-    check_key(&res)?;
-    let orgs: Value = res.json().await.map_err(|_| Fail::new("failed"))?;
-    let org = claude_org(&orgs).ok_or("failed")?;
-    let uuid = org["uuid"].as_str().ok_or("failed")?;
-    let res = get(format!("https://claude.ai/api/organizations/{uuid}/usage")).await.map_err(|_| Fail::new("offline"))?;
-    check_key(&res)?;
-    let body: Value = res.json().await.map_err(|_| Fail::new("failed"))?;
-    let windows = claude_windows(&body);
-    if windows.is_empty() {
-        return Err("failed".into());
-    }
-    Ok(Provider { plan: claude_web_plan(org), windows, ..Provider::new("claude") })
-}
-
+#[cfg(test)]
 /// The organization with a chat plan (a personal account has exactly one), else the first.
 fn claude_org(orgs: &Value) -> Option<&Value> {
     let all = orgs.as_array()?;
@@ -495,6 +342,7 @@ fn claude_org(orgs: &Value) -> Option<&Value> {
 }
 
 /// "Max" or "Pro" from the organization's capabilities, as the plan badge.
+#[cfg(test)]
 fn claude_web_plan(org: &Value) -> Option<String> {
     let caps = org["capabilities"].as_array()?;
     let has = |name: &str| caps.iter().any(|c| c == name);
@@ -510,44 +358,7 @@ fn claude_web_plan(org: &Value) -> Option<String> {
 // ---------- ChatGPT (Codex) ----------
 
 async fn fetch_codex() -> Result<Provider, Fail> {
-    match fetch_codex_live().await {
-        Ok(p) => Ok(p),
-        // A 429 must still start the pause, so the session files only ride along as what to show meanwhile.
-        Err(mut live) if live.code == "rate-limited" => {
-            live.data = codex_from_sessions().map(Box::new);
-            Err(live)
-        }
-        // Live failed (old CLI, offline) → last state from the session files.
-        Err(live) => codex_from_sessions().ok_or(live),
-    }
-}
-
-async fn fetch_codex_live() -> Result<Provider, Fail> {
-    let auth = read_json(&codex_dir().join("auth.json")).ok_or("not-found")?;
-    let tokens = &auth["tokens"];
-    let token = tokens["access_token"].as_str().ok_or("not-signed-in")?;
-    let mut req = client()?.get("https://chatgpt.com/backend-api/wham/usage").bearer_auth(token).header("User-Agent", "codex_cli_rs");
-    if let Some(account) = tokens["account_id"].as_str() {
-        req = req.header("chatgpt-account-id", account);
-    }
-    let res = req.send().await.map_err(|_| Fail::new("offline"))?;
-    check(&res)?;
-    let body: Value = res.json().await.map_err(|_| Fail::new("failed"))?;
-    let limits = &body["rate_limit"];
-    let windows: Vec<Window> = ["primary_window", "secondary_window"]
-        .iter()
-        .filter_map(|k| {
-            let w = &limits[*k];
-            let used = w["used_percent"].as_f64()?;
-            let secs = w["limit_window_seconds"].as_u64();
-            let resets_at = w["reset_at"].as_u64().map(|s| s * 1000).or_else(|| w["reset_after_seconds"].as_u64().map(|s| now_ms() + s * 1000));
-            Some(Window { kind: window_kind(secs.unwrap_or(0) / 60).into(), used_percent: used, resets_at, window_secs: secs })
-        })
-        .collect();
-    if windows.is_empty() {
-        return Err("failed".into());
-    }
-    Ok(Provider { plan: body["plan_type"].as_str().map(capitalize), windows, ..Provider::new("codex") })
+    codex_from_sessions().ok_or_else(|| Fail::new("not-found"))
 }
 
 /// Codex writes its limits with every turn, so they are near the end; the sessions themselves grow to 100 MB.
@@ -616,41 +427,12 @@ fn window_kind(minutes: u64) -> &'static str {
 
 // ---------- Antigravity ----------
 
-/// The running Antigravity app first: it answers at once, and many people have the app but not the `agy` CLI.
-/// The CLI is the fallback when the app is closed.
 async fn fetch_gemini() -> Result<Provider, Fail> {
-    if let Some(app) = tauri::async_runtime::spawn_blocking(antigravity_app).await.ok().flatten() {
-        if let Ok(provider) = fetch_antigravity_app(&app).await {
-            return Ok(provider);
-        }
-    }
     let stdout = tauri::async_runtime::spawn_blocking(run_agy).await.map_err(|_| Fail::new("failed"))??;
     Ok(Provider { windows: parse_agy_usage(&stdout)?, ..Provider::new("gemini") })
 }
 
-/// Where the running Antigravity app's language server answers: the HTTP port it logs when it starts and the CSRF
-/// token it was started with. It is the app's own local API (the editor talks to it the same way), so nothing leaves
-/// the computer, and the token is only ever sent back to that port.
-struct AntigravityApp {
-    port: u16,
-    token: String,
-}
-
-fn antigravity_app() -> Option<AntigravityApp> {
-    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
-    let mut sys = System::new();
-    sys.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().with_exe(UpdateKind::OnlyIfNotSet).with_cmd(UpdateKind::OnlyIfNotSet));
-    let token = sys
-        .processes()
-        .values()
-        .filter(|p| p.name().to_string_lossy().starts_with("language_server"))
-        .filter(|p| p.exe().is_some_and(|e| e.to_string_lossy().to_lowercase().contains("antigravity")))
-        .find_map(|p| csrf_token(p.cmd()))?;
-    let log = app_data()?.join("Antigravity").join("logs").join("language_server.log");
-    let port = read_tail(&log, 64 * 1024).and_then(|text| logged_http_port(&text))?;
-    Some(AntigravityApp { port, token })
-}
-
+#[cfg(test)]
 /// `--csrf_token X` or `--csrf_token=X` among a process's arguments.
 fn csrf_token(args: &[std::ffi::OsString]) -> Option<String> {
     let args: Vec<String> = args.iter().map(|a| a.to_string_lossy().into_owned()).collect();
@@ -663,46 +445,13 @@ fn csrf_token(args: &[std::ffi::OsString]) -> Option<String> {
 }
 
 /// The last "listening on random port at N for HTTP" line of the language server's log (not the HTTPS one).
+#[cfg(test)]
 fn logged_http_port(log: &str) -> Option<u16> {
     log.lines().rev().find_map(|line| {
         let rest = line.split("random port at ").nth(1)?;
         let (port, kind) = rest.split_once(' ')?;
         (kind.trim() == "for HTTP").then(|| port.parse().ok()).flatten()
     })
-}
-
-async fn fetch_antigravity_app(app: &AntigravityApp) -> Result<Provider, Fail> {
-    // Local only: no system proxy in between.
-    static LOCAL: Shared = Shared::new(|| reqwest::Client::builder().timeout(Duration::from_secs(5)).no_proxy());
-    let client = LOCAL.get().map_err(|_| Fail::new("failed"))?;
-    let call = |rpc: &str| {
-        client
-            .post(format!("http://127.0.0.1:{}/exa.language_server_pb.LanguageServerService/{rpc}", app.port))
-            .header("Content-Type", "application/json")
-            .header("Connect-Protocol-Version", "1")
-            .header("x-codeium-csrf-token", &app.token)
-            .body("{}")
-            .send()
-    };
-    let res = call("RetrieveUserQuotaSummary").await.map_err(|_| Fail::new("offline"))?;
-    check(&res)?;
-    let body: Value = res.json().await.map_err(|_| Fail::new("failed"))?;
-    let windows = quota_windows(&body["response"]["groups"])?;
-    // The plan's name ("Google AI Pro") is extra: without it the limits still show.
-    let plan = match call("GetUserStatus").await {
-        Ok(res) if res.status().is_success() => res.json::<Value>().await.ok().and_then(|s| s["userStatus"]["userTier"]["name"].as_str().map(String::from)),
-        _ => None,
-    };
-    Ok(Provider { plan, windows, ..Provider::new("gemini") })
-}
-
-/// Where apps keep their data: %APPDATA% on Windows, Application Support on a Mac.
-fn app_data() -> Option<PathBuf> {
-    if cfg!(windows) {
-        std::env::var_os("APPDATA").map(PathBuf::from)
-    } else {
-        Some(home().join("Library").join("Application Support"))
-    }
 }
 
 /// `agy.exe` in winget's package folder for the CLI (`%LOCALAPPDATA%\Microsoft\WinGet\Packages\Google.AntigravityCLI_<source>`).
@@ -818,47 +567,7 @@ fn quota_windows(groups: &Value) -> Result<Vec<Window>, Fail> {
     Ok(windows)
 }
 
-// ---------- Cursor ----------
-
-async fn fetch_cursor() -> Result<Provider, Fail> {
-    let db = app_data().ok_or("not-found")?.join("Cursor").join("User").join("globalStorage").join("state.vscdb");
-    if !db.is_file() {
-        return Err(Fail::new("not-found"));
-    }
-    let jwt = tauri::async_runtime::spawn_blocking(move || find_jwt_in_file(&db, b"cursorAuth/accessToken")).await.ok().flatten().ok_or("not-signed-in")?;
-    // "sub" in the token = "auth0|user_…" → user ID for the query and cookie.
-    let payload = jwt.split('.').nth(1).and_then(|p| base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(p).ok()).ok_or("not-signed-in")?;
-    let claims: Value = serde_json::from_slice(&payload).map_err(|_| Fail::new("not-signed-in"))?;
-    let user = claims["sub"].as_str().and_then(|s| s.split('|').next_back()).ok_or("not-signed-in")?.to_string();
-
-    let res = client()?
-        .get(format!("https://cursor.com/api/usage?user={user}"))
-        .header("Cookie", format!("WorkosCursorSessionToken={user}%3A%3A{jwt}"))
-        .send()
-        .await
-        .map_err(|_| Fail::new("offline"))?;
-    check(&res)?;
-    let body: Value = res.json().await.map_err(|_| Fail::new("failed"))?;
-    let start = body["startOfMonth"].as_str().and_then(parse_iso_ms);
-    let resets_at = start.map(|s| s + 30 * 86_400_000);
-    let windows: Vec<Window> = body
-        .as_object()
-        .map(|o| {
-            o.iter()
-                .filter_map(|(model, v)| {
-                    let used = v["numRequests"].as_f64()?;
-                    let max = v["maxRequestUsage"].as_f64().filter(|m| *m > 0.0)?;
-                    Some(Window { kind: format!("model:{}", if model.starts_with("gpt-4") { "Premium" } else { model.as_str() }), used_percent: (used / max * 100.0).min(100.0), resets_at, window_secs: Some(30 * 86_400) })
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    if windows.is_empty() {
-        return Err("failed".into());
-    }
-    Ok(Provider { windows, ..Provider::new("cursor") })
-}
-
+#[cfg(test)]
 /// `find_jwt_after` over a file read in blocks: Cursor's database also holds the chat history and can be huge.
 fn find_jwt_in_file(path: &Path, key: &[u8]) -> Option<String> {
     use std::io::Read;
@@ -892,8 +601,10 @@ fn find_jwt_in_file(path: &Path, key: &[u8]) -> Option<String> {
     }
 }
 
+#[cfg(test)]
 const JWT_BLOCK: usize = 1 << 20;
 
+#[cfg(test)]
 /// First JWT ("eyJ…") after `key` in a binary file (Cursor's SQLite file, without SQLite).
 fn find_jwt_after(bytes: &[u8], key: &[u8]) -> Option<String> {
     let mut from = 0;
@@ -1091,23 +802,6 @@ fn save_disk_cache(app: &AppHandle, state: &UsageState) {
 }
 
 // ---------- Helpers ----------
-
-/// On a Mac, Claude Code keeps its sign-in in the Keychain ("Claude Code-credentials", the same JSON as the file on
-/// Windows). macOS asks once whether Crest may read it.
-#[cfg(target_os = "macos")]
-fn claude_keychain() -> Option<Value> {
-    let user = std::env::var("USER").ok()?;
-    serde_json::from_slice(&security_framework::passwords::get_generic_password("Claude Code-credentials", &user).ok()?).ok()
-}
-
-#[cfg(not(target_os = "macos"))]
-fn claude_keychain() -> Option<Value> {
-    None
-}
-
-fn read_json(path: &Path) -> Option<Value> {
-    std::fs::read(path).ok().and_then(|b| serde_json::from_slice(&b).ok())
-}
 
 /// Newest `.jsonl` files under sessions/YYYY/MM/DD, sorted by path descending.
 fn newest_files(root: &Path, limit: usize) -> Vec<PathBuf> {
@@ -1460,7 +1154,7 @@ mod tests {
 #[doc(hidden)]
 pub async fn probe_for_test() -> Vec<(String, Result<usize, String>)> {
     vec![
-        ("claude".into(), fetch_claude().await.map(|p| p.windows.len()).map_err(|e| e.code)),
+        ("claude".into(), Err("not-found".into())),
         ("codex".into(), fetch_codex().await.map(|p| p.windows.len()).map_err(|e| e.code)),
         ("gemini".into(), fetch_gemini().await.map(|p| p.windows.len()).map_err(|e| e.code)),
     ]

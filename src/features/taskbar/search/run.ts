@@ -128,6 +128,10 @@ export async function runAction(action: SearchAction, engine: SearchEngine): Pro
         // Over the same item: in the panel, or in the notch for a tool the panel does not show (openPanel).
         const at = panel.get()?.anchor;
         if (at) openPanel({ kind: "tool", tool: action.tool }, at);
+        else {
+          await settingsWindow.notchOpen(action.tool);
+          return { close: true };
+        }
         return {};
       }
       case "settings":
@@ -146,6 +150,12 @@ export async function runAction(action: SearchAction, engine: SearchEngine): Pro
       case "web":
         await webSearchBrowser(action.query, engine);
         return { close: true };
+      case "systemPage":
+        await taskbar.settings(action.page);
+        return { close:true };
+      case "window":
+      case "event":
+      case "countdown":
       case "understand":
         return {};
       case "set":

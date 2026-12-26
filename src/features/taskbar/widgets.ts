@@ -1,3 +1,4 @@
+import {extraNames} from "./catalogue.ts";
 // The closed notch's parts as widgets of Crest's bar, and the buttons that open a tool: which items are widgets, what a click on one
 // opens, their size, and adding or removing one. Pure, so the rules are tested without the app around them.
 
@@ -130,7 +131,7 @@ const NOTCH_SWITCHED: readonly string[] = ["clipboard", "ask"];
  * JSON from a storage event, without normalizeZones (storeCore.ts:51-57).
  */
 export const toolShown = (tool: string, tools: readonly ToolSwitch[]): boolean =>
-  TOOL_BUTTONS.includes(tool) &&
+  Object.hasOwn(extraNames,tool) || TOOL_BUTTONS.includes(tool) &&
   ((opensInBar({ kind: "tool", tool }) && !NOTCH_SWITCHED.includes(tool)) || tool === "find" || tools.some((x) => x.id === tool && x.enabled));
 
 /** The zones the bar draws and fits: without the buttons whose tool cannot open (toolShown). */

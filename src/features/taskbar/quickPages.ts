@@ -29,6 +29,7 @@ export type WifiView = "off" | "loading" | "failed" | "ask" | "denied" | "none" 
 export function wifiView(on: boolean, list: WifiList | null, failed: string | null): WifiView {
   if (!on) return "off";
   if (failed === "settings") return "settings";
+  if (failed === "denied") return "denied";
   if (list === null) return failed ? "failed" : "loading";
   if (list.state !== "allowed") return list.state;
   return list.networks.length ? "list" : "empty";

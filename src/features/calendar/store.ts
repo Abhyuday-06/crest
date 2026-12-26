@@ -5,6 +5,10 @@ import { createStore } from "../../lib/store";
 import { barParts } from "../../notch/row/visibility";
 import { fetchCalendar, openMeetingLink, type CalendarData, type CalendarEvent } from "../../platform/services";
 import { settings } from "../../settings/store";
+import { localEvents } from "./localStore";
+import {accounts,agendaWithCloud,refreshAccount,snapshots} from "./cloud";
+import {providers} from "./cloudModel";
+import { mergeAgenda } from "./local";
 import { dueEvent, nextChange, nextEvent } from "./model";
 
 /** Rust caches for ten minutes; the poll asks a little more often so a change shows within a quarter hour. */
@@ -21,6 +25,11 @@ export const calendarNext = createStore<CalendarEvent | null>(null);
 /** Closed notices survive a restart (stored ids are pruned to the agenda's events on each close). */
 const dismissedIds = createStore<string[]>([], { persist: "calendar-dismissed" });
 const dismissed = new Set(dismissedIds.get());
+const snoozed = createStore<Record<string, number>>({}, { persist: "calendar-snooze" });
+export function snoozeEvent(e: CalendarEvent) {
+  const now = Date.now();
+  snoozed.set(s => ({ ...Object.fromEntries(Object.entries(s).filter(([,until]) => until > now)), [e.id]: now + 300000 }));
+}
 // A close in another window (a join in the bar's panel) arrives as a storage event, after the store's own listener (added with the
 // store above) has read the new list. Its ids are added to this window's set, so the notch takes that reminder down and neither
 // window's next close drops the other's. Adding keeps this window's own ids too, since each window prunes what it saves to the
@@ -39,12 +48,13 @@ export function refreshCalendar(force = false): Promise<void> {
     askNotch({ kind: "refresh", what: "calendar", force });
     return Promise.resolve();
   }
+  if(force)for (const p of providers) if(accounts.get()[p]) void refreshAccount(p);
   const call = ++latest;
   const sources = settings.get().calendar.sources.map(({ id, kind, url, user, name, color }) => ({ id, kind, url, user, name, color }));
   calendar.set((c) => ({ ...c, loading: true }));
   return fetchCalendar(sources, force).then(
     (data) => {
-      if (call === latest) calendar.set({ data, error: null, loading: false });
+      if (call === latest) calendar.set({ data: mergeAgenda(agendaWithCloud(data), localEvents.get()), error: null, loading: false });
     },
     (e) => {
       if (call === latest) calendar.set((c) => ({ ...c, error: String(e), loading: false }));
@@ -78,8 +88,8 @@ function schedule() {
   const events = on || bar ? (calendar.get().data?.events ?? []) : [];
   const { notice, noticeMin, horizonMin } = s.calendar;
   // The bar's widget reads the events with the tool off; the notice stays the tool's.
-  const due = notice && on ? dueEvent(events, now, noticeMin, dismissed) : null;
-  if (due?.id !== calendarDue.get()?.id) calendarDue.set(due);
+  const due = notice && (on || s.taskbar.unified && s.taskbar.enabled) ? dueEvent(events.filter(e => (on || e.calendar === "crest.local.v1") && !(snoozed.get()[e.id] > now)), now, noticeMin, dismissed) : null;
+  if (due !== calendarDue.get()) calendarDue.set(due);
   const next = (s.closed.parts.calendar && on) || bar ? nextEvent(events, now) : null;
   const shown = next && next.start - now <= horizonMin * 60_000 ? next : null;
   if (shown !== calendarNext.get()) calendarNext.set(shown);
@@ -111,6 +121,23 @@ function apply() {
 }
 
 export function startCalendar() {
+  const sync = () => calendar.set(c => ({ ...c, data: mergeAgenda(agendaWithCloud(c.data), localEvents.get()) }));
+  sync();
+  localEvents.subscribe(sync);
+  snapshots.subscribe(sync);
+  const refresh=()=>{for(const p of providers) if(accounts.get()[p]) void refreshAccount(p)};
+  let polling:ReturnType<typeof setInterval>|undefined;
+  const plan=()=>{
+    if(polling)clearInterval(polling);
+    sync();
+    if(providers.some(p=>accounts.get()[p])){
+      refresh();
+      polling=setInterval(refresh,POLL_MS);
+    }
+  };
+  accounts.subscribe(plan);
+  plan();
+  snoozed.subscribe(schedule);
   apply();
   settings.subscribe(apply);
   barParts.subscribe(apply);

@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { BellSimpleSlash, CaretRight, Microphone, MicrophoneSlash, Monitor, Moon, SlidersHorizontal, User } from "../../../ui/iconset";
@@ -151,6 +152,8 @@ export default function QuickPanel() {
               })}
             </div>
             <div className="flex h-8 shrink-0 items-center gap-2">
+              <button className="pressable text-caption" onClick={() => away(() => invoke<void>("desktop_action", {action:"capture"}))}>{t("Screenshot")}</button>
+              <button className="pressable text-caption" onClick={() => away(() => invoke<void>("desktop_action", {action:"lock"}))}>{t("Sperren")}</button>
               <span role="status" className="min-w-0 flex-1 truncate ps-1 text-caption text-label-3">
                 {job.note}
               </span>

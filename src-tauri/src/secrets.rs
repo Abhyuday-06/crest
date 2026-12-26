@@ -1,13 +1,10 @@
-//! API keys in Windows Credential Manager (on a Mac in the login Keychain, service "Crest", account "Crest/<name>").
+//! API keys in Windows Credential Manager (on a Mac in the login Keychain, service "Crest", account "Crest-Abhyuday06/<name>").
 //!
 //! The frontend can only set, delete and check whether a key exists. Only Rust can
 //! read them (for HTTP calls), so no secret ever reaches the WebView.
-//! Visible under Control Panel → Credential Manager → "Crest/…".
+//! Visible under Control Panel → Credential Manager → "Crest-Abhyuday06/…".
 //!
-//! Earlier versions used "Notch/…", the prefix L4-Notchbar uses too. Entries of the two
-//! apps can't be told apart, so `migrate_legacy` copies them once and leaves the originals.
-
-use std::path::Path;
+//! This fork never imports credentials from another installation.
 
 #[cfg(windows)]
 use windows::core::{HSTRING, PWSTR};
@@ -17,13 +14,11 @@ use windows::Win32::Security::Credentials::{
 };
 
 /// Allowed names, so the frontend can't create arbitrary entries.
-const ALLOWED: &[&str] = &["t212.key", "t212.secret", "ai.anthropic", "ai.openai", "ai.openrouter", "ai.gemini", "ai.custom", "translate.deepl", "discord.secret", "discord.token", "usage.deepseek", "usage.zai", "usage.claude-web", "github.token", "stripe.key", "cloudflare.token", "kraken.key", "kraken.secret", "coinbase.key", "coinbase.secret", "binance.key", "binance.secret", "bitpanda.key", "etoro.key", "etoro.user", "ibkr.token", "ibkr.query"];
+const ALLOWED: &[&str] = &["t212.key", "t212.secret", "ai.anthropic", "ai.openai", "ai.openrouter", "ai.gemini", "ai.custom", "translate.deepl", "discord.secret", "discord.token", "usage.deepseek", "usage.zai", "usage.claude-web", "github.token", "stripe.key", "polar.key", "lemon.key", "paddle.key", "dodo.key", "linear.key", "plausible.key", "youtube.key", "x.key", "instagram.key", "tiktok.key", "supabase.key", "shopify.key", "dub.key", "datafast.key",  "cloudflare.token", "kraken.key", "kraken.secret", "coinbase.key", "coinbase.secret", "binance.key", "binance.secret", "bitpanda.key", "etoro.key", "etoro.user", "ibkr.token", "ibkr.query"];
 
-const PREFIX: &str = "Crest/";
-/// Shared with L4-Notchbar, only ever read (and only by `migrate_legacy`).
+const PREFIX: &str = "Crest-Abhyuday06/";
+#[cfg(test)]
 const LEGACY_PREFIX: &str = "Notch/";
-/// In the app data folder: the one-time copy from the legacy prefix has run.
-const MIGRATED_MARKER: &str = "credentials-migrated";
 
 /// Calendar sources keep their ICS link or CalDAV password as `calendar.<source id>` (src-tauri/src/calendar.rs).
 fn calendar_name(name: &str) -> bool {
@@ -37,6 +32,7 @@ fn target_name(name: &str) -> Result<String, String> {
     Ok(format!("{PREFIX}{name}"))
 }
 
+#[cfg(test)]
 fn legacy_target_name(name: &str) -> Result<String, String> {
     target_name(name).map(|_| format!("{LEGACY_PREFIX}{name}"))
 }
@@ -114,33 +110,6 @@ pub fn read(name: &str) -> Option<String> {
     read_target(&target_name(name).ok()?)
 }
 
-/// Copies "Notch/<name>" to "Crest/<name>" where Crest has none yet, once per install
-/// (the marker keeps a key deleted in Crest from coming back). The originals stay.
-pub fn migrate_legacy(data_dir: &Path) {
-    // L4-Notchbar is a Windows and Mac app: there is nothing to copy on Linux, and each lookup is a call to the secret service.
-    if cfg!(target_os = "linux") {
-        return;
-    }
-    let marker = data_dir.join(MIGRATED_MARKER);
-    if marker.exists() {
-        return;
-    }
-    for name in ALLOWED {
-        let (Ok(new), Ok(old)) = (target_name(name), legacy_target_name(name)) else { continue };
-        if read_target(&new).is_some() {
-            continue;
-        }
-        if let Some(value) = read_target(&old) {
-            // A failed copy is retried on the next start.
-            if write_target(&new, &value).is_err() {
-                return;
-            }
-        }
-    }
-    let _ = std::fs::create_dir_all(data_dir);
-    let _ = std::fs::write(marker, "");
-}
-
 #[tauri::command]
 pub fn secret_set(name: String, value: String) -> Result<(), String> {
     let target = target_name(&name)?;
@@ -168,8 +137,8 @@ mod tests {
 
     #[test]
     fn targets_use_the_crest_prefix() {
-        assert_eq!(target_name("ai.openai").unwrap(), "Crest/ai.openai");
-        assert_eq!(target_name("discord.token").unwrap(), "Crest/discord.token");
+        assert_eq!(target_name("ai.openai").unwrap(), "Crest-Abhyuday06/ai.openai");
+        assert_eq!(target_name("discord.token").unwrap(), "Crest-Abhyuday06/discord.token");
     }
 
     #[test]
@@ -182,7 +151,7 @@ mod tests {
         assert!(target_name("ai.other").is_err());
         assert!(legacy_target_name("Notch/ai.openai").is_err());
         assert!(target_name("").is_err());
-        assert_eq!(target_name("calendar.k3x9a").unwrap(), "Crest/calendar.k3x9a");
+        assert_eq!(target_name("calendar.k3x9a").unwrap(), "Crest-Abhyuday06/calendar.k3x9a");
         assert!(target_name("calendar.").is_err());
         assert!(target_name("calendar.A/b").is_err());
     }
@@ -193,4 +162,16 @@ mod tests {
             assert_ne!(target_name(name).unwrap(), legacy_target_name(name).unwrap());
         }
     }
+}
+
+// Calendar grants are private to Rust. They are deliberately outside the general IPC key allowlist.
+#[cfg(windows)]
+pub(crate) fn grant(name:&str)->Option<String>{read_target(&format!("{PREFIX}grant.{name}"))}
+#[cfg(windows)]
+pub(crate) fn save_grant(name:&str,value:Option<&str>)->Result<(),String>{
+    let target=format!("{PREFIX}grant.{name}");
+    if let Some(value)=value {return write_target(&target,value)}
+    delete_target(&target);
+    if read_target(&target).is_some(){return Err("credential-store".into())}
+    Ok(())
 }

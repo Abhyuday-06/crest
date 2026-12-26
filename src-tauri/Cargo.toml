@@ -8,7 +8,9 @@ default-run = "crest"
 
 [lib]
 name = "crest_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+# The desktop application links the rlib. Do not link separate C libraries
+# for every desktop release or test build.
+crate-type = ["rlib"]
 
 [features]
 # Microsoft Store build (scripts/store-package.ps1): no self-update, never portable, Start with Windows through the package.

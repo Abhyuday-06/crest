@@ -43,8 +43,9 @@ export function touches(front: Rect | null, band: Rect): boolean {
  * The option on and the window in front touching the bar, with neither the pointer, an open menu, an app asking for attention nor
  * one of Windows' own surfaces (`held`: Start, Win+X, the calendar, a tray menu) holding it up.
  */
-export function slides(p: { on: boolean; covered: boolean; pointer: boolean; open: boolean; attention: boolean; held: boolean }): boolean {
-  return p.on && p.covered && !p.pointer && !p.open && !p.attention && !p.held;
+export function slides(p: { on: boolean; covered: boolean; pointer: boolean; open: boolean; attention: boolean; held: boolean; always?: boolean; brief?: boolean }): boolean {
+  // A shell flyout or flashing task cannot summon an edge-only bar. Keep menus and intentional clicks usable.
+  return p.on && !p.pointer && !p.open && !p.brief && (!!p.always || (p.covered && !p.attention && !p.held));
 }
 
 /**

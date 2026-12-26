@@ -11,6 +11,10 @@ mod brightness;
 mod browser_search;
 mod calendar;
 #[cfg(windows)]
+mod cloud;
+#[cfg(windows)]
+mod reports;
+#[cfg(windows)]
 mod camera;
 #[cfg(windows)]
 mod capture;
@@ -176,6 +180,7 @@ pub(crate) fn own_page(url: &tauri::Url) -> bool {
 /// What the settings window may not call: commands that act on the window calling them (its hit zone, its focus, its
 /// glass) or apply the settings to the system. The notch applies what the settings window saves, so only it does that.
 const SETTINGS_DENIED: &[&str] = &[
+    "desktop_bind", "recovery_complete", "dock_result",
     "display_apply", "keyboard_focus", "set_hit_rect", "set_pet_rect", "set_pinned", "set_passthrough", "notch_pointer", "memory_low", "hotkeys_apply",
     "launcher_shortcuts", "launcher_add_file", "clipboard_mode", "tray_texts", "media_pin", "status_configure", "status_bar", "notices_configure",
     "notices_banners", "notices_sounds", "discord_configure", "downloads_configure", "sharing_hide", "keep_awake_set",
@@ -210,12 +215,13 @@ const SETTINGS_DENIED: &[&str] = &[
 /// pictures, folder and download (wallpaper.rs). Its settings reach Rust only through the notch (`taskbar_apply`, `taskbar_auto_hide`,
 /// `taskbar_tray_on`, `taskbar_spread`, `taskbar_all_desktops`, `taskbar_end_task`).
 const TASKBAR_ALLOWED: &[&str] = &[
+    "desktop_list", "desktop_activate", "desktop_open", "desktop_action", "widget_json", "widget_headlines", "widget_report", "desktop_stats",
     "taskbar_hit_rects", "taskbar_windows", "taskbar_window", "taskbar_icons", "taskbar_release", "launcher_open", "launcher_icons",
     "taskbar_tray", "taskbar_tray_images", "taskbar_tray_click", "taskbar_decor", "taskbar_decor_images", "taskbar_badges",
     "notch_open", "settings_window_open", "autostart_get", "autostart_set", "app_quit", "build_info", "crash_log", "taskbar_front",
     "taskbar_slid", "memory_low", "glass_live_supported", "glass_live_exclude", "glass_live_start", "glass_live_stop", "status_seed",
     "taskbar_panel", "taskbar_ask", "taskbar_hello", "taskbar_calendar", "translate_status", "taskbar_shell", "taskbar_settings",
-    "calendar_open_link", "github_open_profile", "leetcode_open_profile", "discord_action", "usage_tokens",
+    "cloud_create", "calendar_open_link", "github_open_profile", "leetcode_open_profile", "discord_action", "usage_tokens",
     "stripe_open_dashboard", "cloudflare_open_dashboard", "map_tile",
     "notices_open_app", "notices_copy_code", "notices_icon",
     "power_plans", "power_plan_set", "system_icon", "system_ipconfig", "system_battery_report", "reveal_file", "ports_list", "ports_open", "ports_end",
@@ -236,7 +242,7 @@ const TASKBAR_ALLOWED: &[&str] = &[
     "clipboard_read", "clipboard_open_qr",
     "ai_chat", "ai_cancel", "launcher_apps", "launcher_add_file",
     "capture_list", "capture_details", "capture_start", "capture_stop", "capture_pause", "capture_state", "capture_delete",
-    "screentime_days", "wallpaper_current", "wallpaper_list", "wallpaper_set", "wallpaper_step", "wallpaper_fit", "wallpaper_folder",
+    "screentime_days", "wallpaper_seed", "wallpaper_current", "wallpaper_list", "wallpaper_set", "wallpaper_step", "wallpaper_fit", "wallpaper_folder",
     "wallpaper_pack_download", "wallpaper_pack_remove",
 ];
 
@@ -246,6 +252,12 @@ const TASKBAR_ALLOWED: &[&str] = &[
 fn command_allowed(window: &str, command: &str) -> bool {
     match window {
         "notch" => true,
+        "desktop" => matches!(command, "cloud_create" | "wallpaper_seed" | "desktop_ready" | "desktop_list" | "desktop_activate" | "desktop_close" | "desktop_preview"
+            | "launcher_apps" | "launcher_icons" | "launcher_open" | "build_info" | "notch_open" | "settings_window_open"
+            | "search_files" | "search_file_thumb" | "open_path" | "reveal_file" | "web_search_browser" | "clipboard_copy"
+            | "copy_text" | "clipboard_write" | "taskbar_recent" | "taskbar_jump_open" | "taskbar_settings"
+            | "portfolio_prices" | "taskbar_toggles" | "taskbar_dnd_set" | "taskbar_desktop_icons_set" | "taskbar_desktop_icons" | "volume_get" | "brightness_get"
+            | "focus_get" | "focus_set" | "volume_set" | "brightness_set"),
         "settings" => !SETTINGS_DENIED.contains(&command),
         "timer" => command == "timer_window_close",
         w if w.starts_with("mirror-") => command == "mirror_picture",
@@ -325,6 +337,7 @@ pub(crate) fn opener() -> std::process::Command {
     } else if cfg!(target_os = "macos") {
         std::process::Command::new("open")
     } else {
+        #[cfg_attr(not(target_os="linux"),allow(unused_mut))]
         let mut open = std::process::Command::new("xdg-open");
         #[cfg(target_os = "linux")]
         linux::own_environment_out(&mut open);
@@ -371,10 +384,18 @@ pub fn restore_banners() {
     banners::restore()
 }
 
+#[cfg(windows)]
+mod recovery;
+
 pub fn run() {
     let builder = tauri::Builder::default()
         // A second launch doesn't open a second notch; it opens the settings of this one, or hands over its crest:// link.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _| {
+            #[cfg(windows)]
+            if _args.iter().any(|s| s == "--safe-mode") {
+                recovery::exit(app);
+                return;
+            }
             #[cfg(windows)]
             if pomelo_engine::link::handle(app, _args) {
                 return;
@@ -384,9 +405,7 @@ pub fn run() {
     // The Store build starts with Windows through its package (startup.rs) and only the Store may update it.
     #[cfg(not(feature = "store"))]
     let builder = builder
-        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
-        // Updates: signed installers from GitHub, only on click in the settings.
-        .plugin(tauri_plugin_updater::Builder::new().build());
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None));
     #[cfg(all(windows, not(feature = "store")))]
     let builder = builder.plugin(tauri_plugin_deep_link::init());
     #[cfg(target_os = "linux")]
@@ -668,6 +687,9 @@ pub fn run() {
             app_quit,
             build_info,
             count::daily_count,
+            #[cfg(windows)]
+            recovery::recovery_complete,
+            recovery::dock_result,
             diagnostics_info,
             open_sponsors,
             open_store_review,
@@ -796,6 +818,20 @@ pub fn run() {
             launcher::launcher_open,
             #[cfg(windows)]
             launcher::launcher_shortcuts,
+            #[cfg(windows)]
+            taskbar::desktop::desktop_open,
+            #[cfg(windows)]
+            taskbar::desktop::desktop_ready,
+            #[cfg(windows)]
+            taskbar::desktop::desktop_close,
+            #[cfg(windows)]
+            taskbar::desktop::desktop_list,
+            #[cfg(windows)]
+            taskbar::desktop::desktop_activate,
+            #[cfg(windows)]
+            taskbar::preview::desktop_preview,
+            #[cfg(windows)]
+            taskbar::override_keys::desktop_bind,
             #[cfg(windows)]
             taskbar::bar::taskbar_apply,
             #[cfg(windows)]
@@ -950,6 +986,16 @@ pub fn run() {
             leetcode::leetcode_stats,
             leetcode::leetcode_open_profile,
             calendar::calendar_fetch,
+            #[cfg(windows)]
+            cloud::cloud_connect,
+            #[cfg(windows)]
+            cloud::cloud_disconnect,
+            #[cfg(windows)]
+            cloud::cloud_events,
+            #[cfg(windows)]
+            cloud::cloud_create,
+            #[cfg(windows)]
+            reports::widget_report,
             calendar::calendar_open_link,
             lyrics::lyrics_fetch,
             romanize::lyrics_romanize,
@@ -982,9 +1028,14 @@ pub fn run() {
             plugins::plugins_remove,
             plugins::plugins_storage,
             plugins::plugins_fetch,
+            plugins::widget_json,
+            plugins::widget_headlines,
+            plugins::widget_dashboard,
+            #[cfg(windows)]
+            taskbar::desktop::desktop_action,
+            #[cfg(windows)]
+            taskbar::desktop::desktop_stats,
             portable::portable_info,
-            portable::portable_check,
-            portable::portable_install,
             ports::ports_list,
             ports::ports_end,
             ports::ports_open,
@@ -1034,6 +1085,8 @@ pub fn run() {
             native::glass_live_stop,
             #[cfg(target_os = "macos")]
             macos::colour::colour_pick,
+            #[cfg(windows)]
+            wallpaper::wallpaper_seed,
             wallpaper::wallpaper_current,
             wallpaper::wallpaper_list,
             wallpaper::wallpaper_set,
@@ -1081,6 +1134,8 @@ pub fn run() {
             // A menu bar app: no Dock icon, like skipTaskbar on Windows.
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            #[cfg(windows)]
+            if std::env::args().nth(1).as_deref() == Some("--safe-mode") { recovery::cold(); }
             shell::init(app);
             let window = portable::create_window(app)?;
             // Setup runs on the main thread, so this is in place before the first show.
@@ -1152,12 +1207,13 @@ pub fn run() {
             #[cfg(windows)]
             launcher::read_icons_ahead(app.handle());
 
+            #[cfg(not(windows))]
             enable_autostart_once(app.handle());
             startup::refresh(app.handle());
             build_tray(app)?;
             Ok(())
         })
-        .build(tauri::generate_context!())
+        .build(crest_context())
         .expect("failed to start Crest")
         .run(|app, event| {
             // tao turns WM_ENDSESSION(TRUE) into RunEvent::Exit, so this also runs at sign-out, Store updates and the installer's
@@ -1180,6 +1236,7 @@ pub fn run() {
 #[cfg(windows)]
 fn on_exit(app: &AppHandle) {
     // First, before a recording's finish can wait 5 s.
+    taskbar::override_keys::stop();
     taskbar::shutdown();
     notch_strip::shutdown();
     taskbar::keys::on_exit(app);
@@ -1408,7 +1465,7 @@ fn open_sponsors() -> Result<(), String> {
 /// The bug report form on GitHub, with this version already filled in (issue forms take field ids as query parameters).
 #[tauri::command(async)]
 fn open_bug_report() -> Result<(), String> {
-    let url = concat!("https://github.com/andrealo20/crest/issues/new?template=bug_report.yml&version=", env!("CARGO_PKG_VERSION"));
+    let url = concat!("https://github.com/Abhyuday-06/crest/issues/new?template=bug_report.yml&version=", env!("CARGO_PKG_VERSION"));
     open_url(url)
 }
 
@@ -1443,6 +1500,7 @@ fn web_search(engine: String, query: String) -> Result<(), String> {
 }
 
 /// Enables autostart on the very first launch; after that the tray check and settings decide.
+#[cfg(not(windows))]
 fn enable_autostart_once(app: &AppHandle) {
     // A portable copy writes nothing outside its folder unless asked to (tray or settings); in the Store build the user turns it on.
     if portable::is_portable() || cfg!(feature = "store") {
@@ -1530,12 +1588,14 @@ fn build_tray(app: &App) -> tauri::Result<()> {
     shell::set_tray_open(app, open.clone());
     let settings = MenuItem::with_id(app, "settings", "Settings …", true, None::<&str>)?;
     let autostart = CheckMenuItem::with_id(app, "autostart", "Start with Windows", true, enabled, None::<&str>)?;
+    #[cfg(windows)]
+    let restore = MenuItem::with_id(app, "restore", "Restore Windows desktop", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Crest", true, None::<&str>)?;
     *app.state::<TrayItems>().0.lock().unwrap() =
         Some(Tray { settings: settings.clone(), autostart: autostart.clone(), quit: quit.clone() });
     let menu = Menu::with_items(
         app,
-        &[&open, &settings, &PredefinedMenuItem::separator(app)?, &autostart, &PredefinedMenuItem::separator(app)?, &quit],
+        &[&open, &settings, &PredefinedMenuItem::separator(app)?, &autostart, #[cfg(windows)] &restore, &PredefinedMenuItem::separator(app)?, &quit],
     )?;
 
     let autostart_item = autostart.clone();
@@ -1552,6 +1612,8 @@ fn build_tray(app: &App) -> tauri::Result<()> {
         .on_menu_event(move |app, event| match event.id().as_ref() {
             "open" => shell::open(app, None),
             "settings" => settings_window::open_settings(app, None),
+            #[cfg(windows)]
+            "restore" => recovery::exit(app),
             "quit" => app.exit(0),
             "autostart" => {
                 // The check item toggles itself on click; read the new state.
@@ -1850,4 +1912,72 @@ mod tests {
             }
         }
     }
+}
+
+fn crest_context() -> tauri::Context<tauri::Wry> { tauri::generate_context!() }
+
+// No normal startup, IPC services, tray, hooks or single-instance manager.
+// A new temporary WebView2 profile renders the actual unified bar off-screen.
+#[cfg(windows)]
+pub fn self_test() {
+    use tauri::{WebviewWindowBuilder,WebviewUrl};
+    #[tauri::command]
+    fn smoke_result(app:tauri::AppHandle,ok:bool,timings:Vec<u32>) {
+        if ok && !timings.is_empty() {
+            use std::io::Write;
+            let _ = writeln!(std::io::stdout(),"{}",serde_json::json!({"toggleMs":timings}));
+        }
+        app.exit(if ok {0} else {4});
+    }
+    // WebView2 can keep the profile locked until the renderer host exits.
+    // Keep cleanup in the parent, which owns a fresh random directory. Never
+    // accept a path to remove from the command line or from the webview.
+    let cycles = std::env::args().any(|arg| arg == "--cycles");
+    let temp = std::env::temp_dir();
+    if std::env::args().nth(2).as_deref() != Some("--renderer") {
+        let nonce = crate::trading::sign::random_hex(16).expect("test profile name");
+        let owned = temp.join(format!("crest-test-{nonce}"));
+        std::fs::create_dir(&owned).expect("test profile");
+        let mut cmd = std::process::Command::new(std::env::current_exe().expect("test host"));
+        cmd.args(["--self-test", "--renderer", &nonce]);
+        if cycles {
+            cmd.arg("--cycles");
+        }
+        let status = cmd.status().ok().and_then(|exit| exit.code()).unwrap_or(6);
+        for _ in 0..60 {
+            match std::fs::remove_dir_all(&owned) {
+                Ok(()) => std::process::exit(status),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => std::process::exit(status),
+                Err(_) => std::thread::sleep(std::time::Duration::from_millis(100)),
+            }
+        }
+        std::process::exit(5);
+    }
+    let nonce = std::env::args().nth(3).unwrap_or_default();
+    if nonce.len() != 32 || !nonce.bytes().all(|c| c.is_ascii_hexdigit()) {
+        std::process::exit(6);
+    }
+    let profile = temp.join(format!("crest-test-{nonce}"));
+    if !profile.is_dir() {
+        std::process::exit(6);
+    }
+    let mut context=crest_context();
+    context.config_mut().identifier="io.github.abhyuday06.crest.test".into();
+    context.config_mut().app.windows.clear();
+    let application=tauri::Builder::default()
+        .invoke_handler(tauri::generate_handler![smoke_result])
+        .setup(move |app| {
+            WebviewWindowBuilder::new(app,"taskbar",WebviewUrl::App("taskbar.html".into()))
+                .data_directory(profile)
+                .initialization_script(format!("window.__CREST_SMOKE__=true; window.__CREST_CYCLES__={cycles}"))
+                .inner_size(1366.,768.).visible(false).focused(false).skip_taskbar(true)
+                .build()?;
+            let handle=app.handle().clone();
+            std::thread::spawn(move||{
+                std::thread::sleep(std::time::Duration::from_secs(75));
+                handle.exit(3);
+            });
+            Ok(())
+        }).build(context).expect("self-test startup");
+    std::process::exit(application.run_return(|_,_|{}));
 }

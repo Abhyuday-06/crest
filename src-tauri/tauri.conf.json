@@ -2,7 +2,7 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Crest",
   "version": "1.5.0",
-  "identifier": "io.github.andrealo20.crest",
+  "identifier": "io.github.abhyuday06.crest",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -119,6 +119,27 @@
         "focus": false,
         "dragDropEnabled": false,
         "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,Translate,msEdgeTranslate,SpareRendererForSitePerProcess,OptimizationHints,MediaRouter,AutofillServerCommunication,SkiaGraphite --disable-background-networking --disable-component-update --disable-sync --no-pings --renderer-process-limit=1"
+      },
+      {
+        "label": "desktop",
+        "create": false,
+        "url": "desktop.html",
+        "title": "Crest",
+        "width": 720,
+        "height": 450,
+        "transparent": true,
+        "decorations": false,
+        "shadow": false,
+        "resizable": false,
+        "maximizable": false,
+        "minimizable": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "visible": false,
+        "focus": false,
+        "dragDropEnabled": false,
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,Translate,msEdgeTranslate,SpareRendererForSitePerProcess,OptimizationHints,MediaRouter,AutofillServerCommunication,SkiaGraphite --disable-background-networking --disable-component-update --disable-sync --no-pings --renderer-process-limit=1",
+        "center": true
       }
     ],
     "security": {
@@ -139,7 +160,7 @@
       "../LICENSE": "LICENSE",
       "../licenses/": "licenses/"
     },
-    "createUpdaterArtifacts": true,
+    "createUpdaterArtifacts": false,
     "macOS": {
       "signingIdentity": "-",
       "hardenedRuntime": false
@@ -147,18 +168,8 @@
     "windows": {
       "nsis": {
         "installerIcon": "icons/icon.ico",
-        "installerHooks": "windows/hooks.nsh"
-      }
-    }
-  },
-  "plugins": {
-    "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDE3QUQzMUQ4OTQ5Mzc0OUYKUldTZmRKT1UyREd0RnpOUWNRazhwU29UbThjYi9aa2lNaVZQUWF1aHZkYUhGNXRVQ1V1YVhMcDcK",
-      "endpoints": [
-        "https://github.com/andrealo20/crest/releases/latest/download/latest.json"
-      ],
-      "windows": {
-        "installMode": "passive"
+        "installerHooks": "windows/hooks.nsh",
+        "installMode": "currentUser"
       }
     }
   }

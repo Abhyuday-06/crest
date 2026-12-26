@@ -249,6 +249,13 @@ void main() {
     float low = uDock < 0.0 ? max(g.y, 0.0) : 0.0;
     col *= 1.0 - uShadow * exp(-inward / 5.0) * (0.55 + 0.45 * max(dot(g, -light), 0.0)) * (1.0 - inB) * (1.0 - low);
     col += uRim.rgb * uRim.a * shine(g, slope, inward, band);
+    // A narrow second reflection on the floating capsule, clear of the clock and battery.
+    // Share the existing normal and rim controls. No extra capture or texture lookup.
+    if (uEdgeFade > 0.0 && uRt > 0.0) {
+      float grazing = 1.0 - smoothstep(0.2, 2.1, abs(inward - 1.35));
+      float arc = max(dot(g, vec2(0.64, 0.768)), 0.0);
+      col += vec3(0.65, 0.86, 1.0) * uRim.a * grazing * (0.035 + 0.19 * arc * arc);
+    }
     col = mix(col, vec3(0.0), uHair * (1.0 - smoothstep(0.0, 1.0, inward * uDpr)));
   }
   col += uRim.rgb * uRim.a * glow;

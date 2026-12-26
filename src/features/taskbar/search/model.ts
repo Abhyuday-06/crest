@@ -26,6 +26,10 @@ export type SettingValue = number | boolean | string;
 
 /** What a row does, as data: run.ts carries it out, and Capisci's answer from Ask comes back in the same form. */
 export type SearchAction =
+  | { do: "event"; event: import("../../../platform/services").CalendarEvent }
+  | { do: "countdown"; seconds:number; focus:boolean }
+  | { do: "systemPage"; page: Parameters<typeof import("../../../platform/services").taskbar.settings>[0] }
+  | { do: "window"; id:number }
   | { do: "copy"; text: string }
   | { do: "app"; id: string }
   | { do: "tool"; tool: string }

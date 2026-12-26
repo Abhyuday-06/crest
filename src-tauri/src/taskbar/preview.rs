@@ -138,6 +138,16 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPA
 #[tauri::command]
 pub fn taskbar_preview(window: WebviewWindow, slots: Vec<Slot>, hidden: bool) -> Result<Vec<Option<Shown>>, String> {
     bar::from_bar(&window)?;
+    render(window, slots, hidden)
+}
+
+#[tauri::command]
+pub fn desktop_preview(window: WebviewWindow, slots: Vec<Slot>) -> Result<Vec<Option<Shown>>, String> {
+    if window.label() != "desktop" { return Err("denied".into()); }
+    render(window, slots, false)
+}
+
+fn render(window: WebviewWindow, slots: Vec<Slot>, hidden: bool) -> Result<Vec<Option<Shown>>, String> {
     let label = window.label().to_owned();
     let slots = sanitize(slots);
     let owner = window.hwnd().map_err(|_| "failed")?;

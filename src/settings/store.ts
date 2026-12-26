@@ -1,3 +1,4 @@
+import { configureDock, dockSnapshot } from "./frosted";
 import { createStore, setAside } from "../lib/store";
 import type { LinePeek } from "../notch/preview";
 import { isMac, isLinux, noWinApis } from "../platform/native";
@@ -238,7 +239,7 @@ const defaults: Settings = {
   fullscreenHoldMs: FULLSCREEN_HOLD_MS,
   tools: TOOL_IDS.map((id) => ({ id, enabled: !DEFAULT_OFF.has(id) })),
   trading: { env: "live", base: "" },
-  usage: { claude: true, codex: true, gemini: true, cursor: false, openrouter: false, deepseek: false, zai: false },
+  usage: { claude: false, codex: false, gemini: false, cursor: false, openrouter: false, deepseek: false, zai: false },
   aiUsage: USAGE_CARDS_DEFAULTS,
   ask: {
     provider: "custom",
@@ -262,7 +263,7 @@ const defaults: Settings = {
   lang: "system",
   units: regionUnits(),
   presentation: { manual: false, auto: true, hideFromCapture: false },
-  updates: { auto: true, count: true },
+  updates: { auto: false, count: false },
   timer: { look: "clean", clockLook: "standard", color: "orange", clockColor: "white", focusSound: "off", focusVolume: 0.3, longBreak: false },
   productivity: { reminderSound: true, nlDates: true, quotes: false, search: "off", water: WATER_DEFAULTS, overview: OVERVIEW_PARTS_DEFAULT, overviewPowerButtons: normalizeOverviewPowerButtons(undefined) },
   terminal: { shell: "pwsh", fontSize: 13, startDir: "", endOnClose: false },
@@ -347,10 +348,53 @@ export const settings = createStore<Settings>(defaults, { persist: "settings" })
 // Fill in settings from older versions: new fields + append new tools.
 try {
   settings.set(migrate);
+  if ("__CREST_RECOVERY__" in window) {
+    settings.set(s => ({
+      ...s, behavior: { ...s.behavior, keepRoom: false, island: true },
+      taskbar: { ...s.taskbar, enabled: false, hideWindows: false, winKeys: false, winTap: false, altTab: false },
+      closed: { ...s.closed, statusAlerts: defaults.closed.statusAlerts },
+      notices: { ...s.notices, hideBanners: false, sound: "off" },
+      wallpapers: { ...s.wallpapers, every: 0 }, pomelo: { wheel: false },
+      launcher: { ...s.launcher, hotkeys: false },
+    }));
+    void import("@tauri-apps/api/core").then(({ invoke }) => invoke("recovery_complete"));
+  }
 } catch {
   // A saved value of the wrong shape must not stop the app from loading: keep it aside and start from the defaults.
   setAside("notch:settings", localStorage.getItem("notch:settings"));
   settings.set(defaults);
+}
+
+// Only the primary notch on an explicit command-line launch gets this one-time preset.
+if ("__CREST_DOCK__" in window && !("__CREST_RECOVERY__" in window)) {
+  const restore = window.__CREST_DOCK__ === "restore";
+  let ok = false;
+  try {
+    const key = "notch:frosted-before-v1";
+    const saved = localStorage.getItem(key);
+    if (!restore || saved) {
+      if (!saved) localStorage.setItem(key, JSON.stringify(dockSnapshot(settings.get())));
+      const next = configureDock(settings.get(), restore ? JSON.parse(saved!) : undefined);
+      const normalized = migrate(next);
+      settings.set(normalized);
+      ok = localStorage.getItem("notch:settings") === JSON.stringify(normalized);
+      if (ok && restore) localStorage.removeItem(key);
+    }
+  } catch {
+    // Storage disabled or an unreadable backup must never reset the user's profile.
+  }
+  // Check actual render state after startup. Only booleans are reported, never the contents of the row.
+  const check = (tries: number) => {
+    const clock = !!document.querySelector("[data-dock-glass] [data-dock-clock]");
+    const battery = !!document.querySelector('[data-dock-glass] [data-reading="battery"]');
+    const glass = !!document.querySelector('[data-dock-glass="shown"]');
+    if (ok && !restore && tries && !(clock && battery && glass)) {
+      window.setTimeout(() => check(tries - 1), 1000);
+      return;
+    }
+    void import("@tauri-apps/api/core").then(({ invoke }) => invoke("dock_result", { ok, clock, battery, glass }));
+  };
+  window.setTimeout(() => check(15), 1500);
 }
 
 /** Crest's bar is on. Windows only: a Mac, which has no bar, never reads it on from a restored backup. */

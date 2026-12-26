@@ -549,7 +549,7 @@ fn store(open: &mut HashMap<String, Open>, label: String, list: Open) {
 /// verb: the app Windows opens that file with. Errors: off (Windows' "Show recently opened items" is off and keeps no list), failed.
 #[tauri::command]
 pub async fn taskbar_recent(window: WebviewWindow) -> Result<JumpList, String> {
-    super::bar::from_bar(&window)?;
+    if window.label() != "desktop" { super::bar::from_bar(&window)?; }
     if !track() {
         return Err("off".into());
     }
@@ -568,7 +568,7 @@ pub async fn taskbar_recent(window: WebviewWindow) -> Result<JumpList, String> {
 /// allows it. Errors: unknown (no such row now), failed.
 #[tauri::command]
 pub async fn taskbar_jump_open(token: u32, id: usize, window: WebviewWindow) -> Result<(), String> {
-    super::bar::from_bar(&window)?;
+    if window.label() != "desktop" { super::bar::from_bar(&window)?; }
     let (who, target) = take_entry(&lock(&OPEN), window.label(), token, id).ok_or("unknown")?;
     let monitor = launcher::launch_monitor(&window);
     tauri::async_runtime::spawn_blocking(move || open(who, target, monitor)).await.map_err(|e| e.to_string())?

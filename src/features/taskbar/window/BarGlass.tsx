@@ -68,9 +68,12 @@ export function useBarSurface(
   const { shape, surface, transparency, glass, height } = taskbar;
   const theme = activeTheme.use();
   const closed = useClosedInk(undefined);
-  const supported = liveSupport.use()?.supported === true;
+  // Wallpaper colours have contrast guarantees against their computed surface.
+  // Glass would change that surface with every frame behind the taskbar.
+  const wallpaper = theme.id === "follow-wallpaper";
+  const supported = liveSupport.use()?.supported === true && !wallpaper;
   const lessTransparency = reducedTransparency.use(), moreContrast = contrastMore.use(), forced = forcedColors.use();
-  const reduced = lessTransparency || moreContrast || forced;
+  const reduced = wallpaper || lessTransparency || moreContrast || forced;
   const page = pageShown.use(), bar = barShown.use(), saving = saver.use(), live = liveFrame.use();
   const { dpr } = viewMetrics.use();
   const appDesign = design.use();

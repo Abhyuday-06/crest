@@ -109,6 +109,10 @@ export function postFiles(message: string, files: File[]): boolean {
 let started = false;
 
 export function startDropListener() {
+  if (isNative) void listen<string[]>("shelf://add", async ({payload}) => {
+    const { addToShelf } = await import("../features/shelf/ShelfView");
+    addToShelf(payload);
+  });
   if (started) return;
   started = true;
 

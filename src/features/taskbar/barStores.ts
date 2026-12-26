@@ -31,6 +31,8 @@ import type { UnreadApp } from "./unread";
 
 /** One slice per widget, as the closed row draws it: empty until the widget's source first runs, then its last value while the source does not (feed.tsx). */
 export interface BarFeed {
+  reminder: import("../../platform/services").CalendarEvent | null;
+  pop: import("../notices/history").Notice | null;
   weather: Forecast["current"] | null;
   /** The next 3 hours (weather/hours.ts nextHours), sent only while the weather's version is "hours": the bar wakes for nothing else. */
   weatherHours: { time: string; temp: number; code: number; day: boolean }[];
@@ -79,6 +81,7 @@ export interface BarFeed {
 }
 
 export const EMPTY_FEED: BarFeed = {
+  reminder: null, pop: null,
   weather: null,
   weatherHours: [],
   title: null,

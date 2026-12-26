@@ -1,7 +1,8 @@
 import { askNotch } from "../../lib/tauriTransport";
 import { isNotchWindow } from "../../lib/windowKind";
 import { createStore } from "../../lib/store";
-import { noWinApis } from "../../platform/native";
+import { invoke } from "@tauri-apps/api/core";
+import { isNative, noWinApis } from "../../platform/native";
 import { windowShell, type HotkeyState, type ScreenBehavior } from "../../platform/services";
 import { settings, updateSettings, type Settings } from "../../settings/store";
 import { hotkeysPaused } from "../launcher/shortcuts";
@@ -20,7 +21,7 @@ export function effectiveIdleStyle(idle: Settings["display"]["idleStyle"], behav
 }
 
 /** Each shortcut's state for the settings; "duplicate" = an earlier Crest shortcut has the combination. */
-export const hotkeyStatus = createStore<Record<HotkeyKind, HotkeyState | "duplicate">>({ open: "active", hide: "unset", resize: "unset", find: "unset", mic: "unset", search: "unset", todoDone: "unset" });
+export const hotkeyStatus = createStore<Record<HotkeyKind, HotkeyState | "duplicate">>({ open: "active", hide: "unset", resize: "unset", find: "unset", mic: "unset", search: "unset", switcher:"unset", todoDone: "unset" });
 /** The same for the tools' own shortcuts, by tool id; a tool that is off has none registered and no entry. */
 export const toolHotkeyStatus = createStore<Record<string, HotkeyState | "duplicate">>({});
 
@@ -29,6 +30,7 @@ export function updateBehavior(patch: Partial<WindowSettings> | ((b: WindowSetti
 }
 
 let lastHotkeys = "";
+let lastGestures = "";
 let applying: Promise<unknown> = Promise.resolve();
 /** While a shortcut is being recorded, none is registered: Windows would take the keys before the page sees them. */
 let paused = false;
@@ -49,7 +51,7 @@ export function takenByLauncher(s: Settings = settings.get()): string[] {
 
 /** Crest's shortcuts as they can be registered: Find on screen and the taskbar's own shortcuts are Windows-only. */
 export function usableHotkeys(s: Settings = settings.get()): Record<HotkeyKind, string> {
-  return noWinApis ? { ...s.behavior.hotkeys, find: "", search: "", todoDone: "" } : s.behavior.hotkeys;
+  return noWinApis ? { ...s.behavior.hotkeys, find: "", search: "", switcher:"", todoDone: "" } : s.behavior.hotkeys;
 }
 
 /** The tools' own shortcuts that can work now, `[tool id, shortcut]`: tools that are on, in dock order. */
@@ -63,9 +65,18 @@ function applyHotkeys() {
   const h = usableHotkeys(), launcher = takenByLauncher(), tools = activeToolHotkeys();
   const s = settings.get();
   // The bar's search only with the bar on, and resting over a full-screen app or in gaming mode as Alt+1..6 do: those keep Alt+Space.
-  const barSearch = !noWinApis && s.taskbar.enabled && !hotkeysPaused(s.gaming.mode, fullscreen.get());
+  const barSearch = !noWinApis && !hotkeysPaused(s.gaming.mode, fullscreen.get());
+  const win = !noWinApis && s.taskbar.winTap, alt = !noWinApis && s.taskbar.altTab;
+  const suspended = paused || !barSearch;
+  const gestures = String(win) + alt + suspended;
+  if (isNative && !noWinApis && gestures !== lastGestures) {
+    lastGestures = gestures;
+    void invoke("desktop_bind", { win, alt, suspended }).catch(() => {
+      if (gestures === lastGestures) updateSettings(cur => ({taskbar:{...cur.taskbar,winTap:false,altTab:false}}));
+    });
+  }
   const barTodo = !noWinApis && todoOnBar(s.taskbar);
-  const key = `${paused}|${h.open}|${h.hide}|${h.resize}|${h.find}|${h.mic}|${barSearch ? h.search : ""}|${barTodo ? h.todoDone : ""}|${launcher.join()}|${JSON.stringify(tools)}`;
+  const key = `${paused}|${h.open}|${h.hide}|${h.resize}|${h.find}|${h.mic}|${barSearch ? h.search : ""}|${barSearch ? h.switcher : ""}|${barTodo ? h.todoDone : ""}|${launcher.join()}|${JSON.stringify(tools)}`;
   if (key === lastHotkeys) return;
   lastHotkeys = key;
   const clash = conflicts(h, launcher);
@@ -78,6 +89,7 @@ function applyHotkeys() {
     find: send("find"),
     mic: send("mic"),
     search: barSearch ? send("search") : "",
+    switcher:barSearch ? send("switcher") : "",
     todoDone: barTodo ? send("todoDone") : "",
     tools: paused ? [] : tools.filter(([id]) => !toolClash[id]).map(([id, keys]) => ({ id, keys })),
     openLabel: label(h.open),
@@ -89,7 +101,7 @@ function applyHotkeys() {
     .then((r) => {
       if (wasPaused) return;
       const status = (k: HotkeyKind) => (clash[k] ? "duplicate" : (r[k] ?? "unset"));
-      hotkeyStatus.set({ open: status("open"), hide: status("hide"), resize: status("resize"), find: status("find"), mic: status("mic"), search: status("search"), todoDone: status("todoDone") });
+      hotkeyStatus.set({ open: status("open"), hide: status("hide"), resize: status("resize"), find: status("find"), mic: status("mic"), search: status("search"), switcher:status("switcher"), todoDone: status("todoDone") });
       toolHotkeyStatus.set(Object.fromEntries(tools.map(([id]) => [id, toolClash[id] ? "duplicate" : (r.tools?.[id] ?? "unset")])));
     })
     .catch(() => {});

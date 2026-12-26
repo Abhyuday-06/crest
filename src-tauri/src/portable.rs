@@ -116,6 +116,16 @@ pub fn create_window(app: &App) -> tauri::Result<WebviewWindow> {
     if let Some(dir) = data_dir() {
         builder = builder.data_directory(dir);
     }
+    #[cfg(windows)]
+    if crate::recovery::requested() {
+        builder = builder.initialization_script("window.__CREST_RECOVERY__ = true;");
+    } else {
+        match std::env::args().nth(1).as_deref() {
+            Some("--frosted-dock") => builder = builder.initialization_script("window.__CREST_DOCK__ = 'apply';"),
+            Some("--restore-dock") => builder = builder.initialization_script("window.__CREST_DOCK__ = 'restore';"),
+            _ => {}
+        }
+    }
     builder.build()
 }
 

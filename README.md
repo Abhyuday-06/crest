@@ -4,6 +4,8 @@
 
 <h1 align="center">Crest</h1>
 
+> **Windows fork** · See [Build, launch and restore Windows](BUILD-WINDOWS.md), [widget coverage](docs/parity.md) and [optional accounts](docs/integrations.md). The store and release badges below belong to the original project. The local fork builds an unsigned `dist-windows/crest.exe` and has no upstream automatic updates.
+
 <p align="center">
   <b>A Dynamic Island for the top of your screen on Windows and macOS, and a taskbar of its own on Windows.</b>
 </p>

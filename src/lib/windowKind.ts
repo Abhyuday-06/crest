@@ -10,7 +10,7 @@ export function kindOf(pathname: string): WindowKind {
   if (pathname.endsWith("/timer.html")) return "timer";
   if (pathname.endsWith("/mirror.html")) return "mirror";
   if (pathname.endsWith("/settings.html")) return "settings";
-  if (pathname.endsWith("/taskbar.html")) return "taskbar";
+  if (pathname.endsWith("/desktop.html") || pathname.endsWith("/taskbar.html")) return "taskbar";
   return "notch";
 }
 

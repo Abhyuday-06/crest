@@ -47,6 +47,7 @@ const GONE_STEPS: usize = 300;
 /// Off has stopped it.
 static APPLYING: Mutex<()> = Mutex::new(());
 /// The notch has the bar on. Set before the window is built, so a build sees Crest quitting meanwhile (`shutdown`).
+static REPLACE: AtomicBool = AtomicBool::new(false);
 static ENABLED: AtomicBool = AtomicBool::new(false);
 /// The page has reported its bar: the bar has drawn.
 static DRAWN: AtomicBool = AtomicBool::new(false);
@@ -128,7 +129,7 @@ fn strip(height: f64, docked: bool, keep_clear: bool) -> (bool, f64) {
 /// calls it on every step. One call at a time (`APPLYING`), and the notch sends the next only once this one has returned
 /// (store.ts), so they run in their order.
 #[tauri::command]
-pub async fn taskbar_apply(enabled: bool, height: f64, docked: Option<bool>, edge: Option<String>, keep_clear: Option<bool>, app: AppHandle) -> Result<(), String> {
+pub async fn taskbar_apply(enabled: bool, height: f64, docked: Option<bool>, edge: Option<String>, keep_clear: Option<bool>, hide_windows: Option<bool>, app: AppHandle) -> Result<(), String> {
     // To the end of the call, which never awaits.
     let _applying = APPLYING.lock().unwrap_or_else(|e| e.into_inner());
     if !enabled {
@@ -144,6 +145,13 @@ pub async fn taskbar_apply(enabled: bool, height: f64, docked: Option<bool>, edg
         super::stop();
         return Ok(());
     }
+    let replace = hide_windows == Some(true);
+    if crate::recovery::other_manager() {
+        switch_off();
+        explorer::set_mode(Mode::Off);
+        return Err("Another Crest process is active".into());
+    }
+    REPLACE.store(replace, Ordering::SeqCst);
     ENABLED.store(true, Ordering::SeqCst);
     let top = edge.as_deref() == Some("top");
     let moved = TOP.swap(top, Ordering::SeqCst) != top;
@@ -156,6 +164,7 @@ pub async fn taskbar_apply(enabled: bool, height: f64, docked: Option<bool>, edg
     }
     if app.get_webview_window(LABEL).is_some() {
         place(&app);
+        follow(&app);
         return Ok(());
     }
     // A failed build leaves no band for a bar that does not exist, and the notch hears it hidden, so the widgets' sources rest.
@@ -336,7 +345,7 @@ pub(super) fn reveal(app: &AppHandle, window: WebviewWindow) {
 fn follow(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
-        explorer::set_mode_with(|| explorer::wanted(ENABLED.load(Ordering::SeqCst) && DRAWN.load(Ordering::SeqCst), display::user_hidden(&app)));
+        explorer::set_mode_with(|| explorer::wanted(REPLACE.load(Ordering::SeqCst) && ENABLED.load(Ordering::SeqCst) && DRAWN.load(Ordering::SeqCst), display::user_hidden(&app)));
         // A registration needs the hide done.
         super::reserve::refresh();
     });

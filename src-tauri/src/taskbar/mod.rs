@@ -31,6 +31,8 @@ pub(crate) mod search;
 pub(crate) mod start;
 pub(crate) mod taskband;
 pub(crate) mod tasks;
+pub(crate) mod desktop;
+pub(crate) mod override_keys;
 pub(crate) mod toggles;
 pub(crate) mod tray;
 pub(crate) mod traywire;

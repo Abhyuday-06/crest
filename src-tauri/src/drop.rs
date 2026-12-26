@@ -31,6 +31,9 @@ pub fn install(window: &WebviewWindow) {
 /// A bar's drops on its apps (TaskbarWindow.tsx): Rust pins the apps among them, on a thread of its own (`ownpins::dropped`).
 /// A message of its own, so a drop on a bar never opens the notch's Shelf.
 pub fn install_bar(window: &WebviewWindow) {
+    on_message(window, "shelf-drop", |w, paths| {
+        let _ = w.emit_to("notch", "shelf://add", paths);
+    });
     on_message(window, "taskbar-drop", |w, paths| {
         let w = w.clone();
         std::thread::spawn(move || crate::taskbar::ownpins::dropped(&w, paths));

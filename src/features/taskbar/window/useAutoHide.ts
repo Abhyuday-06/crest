@@ -12,12 +12,12 @@ import { briefHold } from "./hold";
  * the bar steps `aside` ASIDE_DELAY ms after Windows' search panel covers it (taskbar/search.rs), the pointer included, and comes back at once.
  */
 export function useAutoHide({ band, open, attention }: { band: Rect | null; open: boolean; attention: boolean }): { down: boolean; aside: boolean } {
-  const on = settings.use().taskbar.autoHide;
+  const { autoHide: on, hideAlways } = settings.use().taskbar;
   const [front, setFront] = useState<Rect | null>(null);
   const [pointer, setPointer] = useState(false);
-  const [down, setDown] = useState(false);
+  const [down, setDown] = useState(on && hideAlways);
   useEffect(() => {
-    if (!on) return;
+    if (!on || hideAlways) return;
     // What Rust sent before this page loaded or the option came on, unless a newer frame is already here (store.ts startBarWindows).
     let stale = false;
     const off = taskbar.onFront((r) => {
@@ -33,7 +33,7 @@ export function useAutoHide({ band, open, attention }: { band: Rect | null; open
       // Turned on again, the bar waits for Rust's next frame rather than acting on one from before.
       setFront(null);
     };
-  }, [on]);
+  }, [on, hideAlways]);
   // From the start, so the option turned on finds the pointer where it is: Rust says only when it comes onto the zones or leaves them.
   useEffect(() => taskbar.onHover(setPointer), []);
   // Rust says false once the option turns off, so it never stays held.
@@ -52,8 +52,7 @@ export function useAutoHide({ band, open, attention }: { band: Rect | null; open
     return () => window.clearTimeout(id);
   }, [covered]);
   const brief = briefHold.use() !== null;
-  const held = surface || brief;
-  const slide = slides({ on, covered: band !== null && touches(front, band), pointer, open, attention, held });
+  const slide = slides({ on, always: hideAlways, covered: band !== null && touches(front, band), pointer, open, attention, held: surface, brief });
   // A timer only while the slide waits; down, the page is idle again.
   useEffect(() => {
     if (!slide) return;

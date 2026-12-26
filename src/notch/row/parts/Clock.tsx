@@ -97,7 +97,7 @@ export function Clock({ seconds, h12, date = false, paused }: { seconds: boolean
   const minute = useMinuteTick(!seconds && !paused), second = useSecondTick(seconds && !paused);
   const time = clockFormat(seconds, h12, date).format(seconds ? second : minute);
   return (
-    <span className="tabular block whitespace-nowrap text-center text-footnote font-medium text-label" style={{ width: clockWidth(seconds, h12, date) }}>
+    <span data-dock-clock="" className="tabular block whitespace-nowrap text-center text-footnote font-medium text-label" style={{ width: clockWidth(seconds, h12, date) }}>
       {time}
     </span>
   );

@@ -1,3 +1,4 @@
+import {invoke} from "@tauri-apps/api/core";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { MotionConfig } from "motion/react";
@@ -11,7 +12,7 @@ import { askAhead } from "../../launcher/store";
 import { startThemes } from "../../themes/store";
 import { startCrashLog } from "../../window/store";
 import { taskbar } from "../../../platform/services";
-import { startPanelReport } from "../panel";
+import { startPanelReport, closePanel } from "../panel";
 import { followBar, startBarWindows } from "../store";
 import { startDecor } from "../tray";
 import { TaskbarWindow, primary } from "./TaskbarWindow";
@@ -27,9 +28,14 @@ import { loadTabs } from "./ToolPanel";
  * page does nothing while they do not change.
  */
 
+const smoke=isNative && "__CREST_SMOKE__" in window;
+if (smoke || import.meta.env.DEV && !isNative && new URLSearchParams(location.search).has("unified")) {
+  const params=new URLSearchParams(location.search);
+  settings.set(s=>({...s,lang:"en",taskbar:{...s.taskbar,unified:true,position:params.has("top")?"top":"bottom"}}));
+}
 // The colours and the font come from the theme variables.
 startThemes();
-startCrashLog();
+if(!smoke) startCrashLog();
 
 // A window, not a web page: no browser menu, except in text fields, and no reload or print.
 window.addEventListener("contextmenu", (e) => {
@@ -47,9 +53,10 @@ window.addEventListener("keydown", (e) => {
   if (e.key === "F5" || e.key === "F7" || e.key === "F12" || (e.ctrlKey && ["r", "p", "f", "j", "u", "s"].includes(e.key.toLowerCase()))) e.preventDefault();
 });
 
+if (!smoke) {
 startBarWindows();
 startDecor();
-const pinIcons = askAhead((settings.get().taskbar.pinned ?? []).map((f) => f.id));
+
 // A reloaded page starts with its panel closed: the notch forgets what the page before it had open.
 void taskbar.panel(null);
 // Nor does it keep the window previews the page before it showed (Preview.tsx).
@@ -71,6 +78,10 @@ if (isNative && !noWinApis) {
   // The copy's zone is in the window, its capture in the monitor: the bar moved with the work area, a new session.
   void getCurrentWindow().onMoved(restartLive);
 }
+
+}
+
+const pinIcons = smoke? Promise.resolve() : askAhead((settings.get().taskbar.pinned ?? []).map((f) => f.id));
 
 /** Re-renders on a language change, as the notch's root does. */
 function App() {
@@ -111,6 +122,32 @@ void Promise.all([startLanguage(settings), pinIcons]).then(() => {
       <App />
     </StrictMode>,
   );
+  if(smoke){
+    setTimeout(async () => {
+      const pill = document.querySelector<HTMLElement>(".unified-pill");
+      const box = pill?.getBoundingClientRect();
+      let ok = !!box && box.width >= 130 && box.height > 10 && Math.abs(box.x + box.width / 2 - innerWidth / 2) < 5;
+      const timings: number[] = [];
+      // A hidden WebView may throttle rAF. Measure DOM state separately from
+      // frame presentation. This path does not start native desktop services.
+      if (ok && pill && Reflect.get(window, "__CREST_CYCLES__")) {
+        for (let i = 0; i < 20; i++) {
+          const opened = i % 2 === 0;
+          const start = performance.now();
+          if (opened) pill.click();
+          else closePanel();
+          const changed = () => pill.getAttribute("aria-expanded") === String(opened)
+            && (!opened || document.querySelectorAll(".unified-days button").length === 7);
+          while (!changed() && performance.now() - start < 3500) await new Promise(resolve => setTimeout(resolve, 10));
+          if (!changed()) { ok = false; break; }
+          timings.push(Math.round(performance.now() - start));
+          await new Promise(resolve => setTimeout(resolve, 280));
+        }
+      }
+      void invoke("smoke_result", { ok, timings });
+    }, 1800);
+    return;
+  }
   setTimeout(startAhead, 2000);
   addEventListener("pointerover", startAhead, { once: true });
   addEventListener("keydown", startAhead, { once: true });

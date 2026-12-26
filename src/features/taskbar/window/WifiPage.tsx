@@ -60,6 +60,10 @@ export function WifiPage({ on, job }: { on: boolean; job: SwitchJob }) {
       })
       .catch((e) => {
         const code = String(e);
+        if (code === "denied") {
+          setList((last = { state: "denied", networks: [] }));
+          setNote(null);
+        }
         setFailed(code);
         // The last list stays on screen (wifiView), so the failure shows as the footer's note.
         if (last?.networks.length && code !== "settings") setNote(afterConnect(code).note);
@@ -104,7 +108,7 @@ export function WifiPage({ on, job }: { on: boolean; job: SwitchJob }) {
     taskbar
       .wifiAllow()
       // Not waiting for the scan: the focus comes back as the prompt closes.
-      .then((a) => (a === "allowed" ? void read(true) : setList({ state: "denied", networks: [] })))
+      .then((a) => (a === "allowed" ? void read(true) : setList((last = { state: "denied", networks: [] }))))
       // The "ask" list stays on screen, so the failure shows as the footer's note.
       .catch((e) => setNote(afterConnect(String(e)).note))
       .finally(() => {
@@ -143,7 +147,7 @@ export function WifiPage({ on, job }: { on: boolean; job: SwitchJob }) {
           <button
             aria-label={t("Aktualisieren")}
             title={t("Aktualisieren")}
-            disabled={!on || scanning || (list !== null && list.state !== "allowed")}
+            disabled={!on || scanning || asking}
             onClick={() => read(true)}
             className="pressable flex size-8 shrink-0 items-center justify-center rounded-full text-label-2 hover:bg-fill-2 hover:text-label disabled:opacity-40"
           >
@@ -153,7 +157,9 @@ export function WifiPage({ on, job }: { on: boolean; job: SwitchJob }) {
         </>
       }
       note={note ? t(note) : job.note}
-      footer={{ label: t("Weitere WLAN-Einstellungen"), onClick: () => away(() => taskbar.settings("wifi")) }}
+      footer={view === "list" || view === "off"
+        ? { label: t("Weitere WLAN-Einstellungen"), onClick: () => away(() => taskbar.settings("wifi")) }
+        : { label: t("Netzwerke in der Nähe anzeigen") + " · Windows", onClick: () => away(() => taskbar.settings("networks")) }}
     >
       {view === "off" && line(t("WLAN ist ausgeschaltet"))}
       {view === "loading" && line(t("Netzwerke werden gesucht …"))}

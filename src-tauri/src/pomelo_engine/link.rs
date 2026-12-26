@@ -12,7 +12,7 @@ use std::sync::Mutex;
 
 use tauri::{AppHandle, Emitter, Url};
 
-const SCHEME: &str = "crest";
+const SCHEME: &str = "crest-abhyuday06";
 /// The keys' alphabet as the licence service makes them (no 0/O, 1/I/L), in four groups of five: `XXXXX-XXXXX-XXXXX-XXXXX`.
 const ALPHABET: &[u8] = b"ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 /// Far above any real link; a longer argument is not read.
@@ -39,7 +39,7 @@ pub fn parse(link: &str) -> Option<String> {
         Some(host) => host.eq_ignore_ascii_case("license") && matches!(url.path(), "" | "/"),
         None => url.path().eq_ignore_ascii_case("license"),
     };
-    if url.scheme() != SCHEME || !target || url.port().is_some() || !url.username().is_empty() || url.password().is_some() || url.fragment().is_some() {
+    if !matches!(url.scheme(), SCHEME | "crest") || !target || url.port().is_some() || !url.username().is_empty() || url.password().is_some() || url.fragment().is_some() {
         return None;
     }
     let mut pairs = url.query_pairs();

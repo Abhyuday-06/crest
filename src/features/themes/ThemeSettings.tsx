@@ -66,11 +66,30 @@ const themeName = (theme: ThemeFile) =>
   !isBuiltIn(theme.id) ? theme.name : theme.id === "dark" ? t("Dunkel") : theme.id === "light" ? t("Hell") : theme.id === SYSTEM_THEME ? t("System") : theme.name;
 
 /** Settings → Themes: the theme, day and night, the colour editor and theme files. */
+import { follow } from "./follow";
+import { wallDefaults, type WallpaperPrefs } from "./palette";
+
+function WallpaperColors() {
+  const pref = follow.use();
+  const change = (patch:Partial<WallpaperPrefs>)=>follow.set(prev=>({...prev,...patch}));
+  return <Group title={t("Hintergrundbild")}>
+    <Row icon="wallpaper" label={t("Farben vom Hintergrundbild")}><Switch label={t("Farben vom Hintergrundbild")} checked={pref.enabled} onChange={enabled=>change({enabled})}/></Row>
+    {pref.enabled && <>
+      <Row icon="opacity" label={t("Stärke")}><Slider label={t("Stärke")} min={0} max={100} value={pref.strength} onChange={strength=>change({strength})}/></Row>
+      <Row icon="dark_mode" label={t("Darstellung")}><Segmented id="wall-side" label={t("Darstellung")} value={pref.side} onChange={side=>change({side})} options={[{value:"system",label:t("System")},{value:"light",label:t("Hell")},{value:"dark",label:t("Dunkel")}]}/></Row>
+      <Row icon="palette" label={t("Akzentfarbe")}><input type="color" aria-label={t("Akzentfarbe")} value={pref.manual || "#528dba"} onChange={e=>change({manual:e.target.value})}/><Button onClick={()=>change({manual:""})}>{t("Automatisch")}</Button></Row>
+      <Row icon="keep" label={t("Farben festhalten")}><Switch label={t("Farben festhalten")} checked={pref.frozen} onChange={frozen=>change({frozen})}/></Row>
+      <Row icon="style" label={t("Zurücksetzen")}><Button onClick={()=>follow.set(wallDefaults)}>{t("Zurücksetzen")}</Button></Row>
+    </>}
+  </Group>;
+}
+
 export function ThemeSettings() {
   return (
     <>
       {!demo && <StyleChoice />}
       <ThemeChoice />
+      <WallpaperColors />
       <DayNight />
       <ThemeEditor />
       <ThemeFiles />

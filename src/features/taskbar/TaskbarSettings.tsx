@@ -69,7 +69,7 @@ export function TaskbarSwitch() {
       label={t("Crest-Taskleiste")}
       hint={
         <>
-          {t("Blendet die Windows-Taskleiste aus und zeigt die von Crest auf jedem Bildschirm. Ausgeschaltet oder wenn Crest endet, kommt die von Windows zurück")}
+          {t("Die Windows-Taskleiste bleibt sichtbar, bis du sie ausblendest")}
           {store && (
             <span className="mt-1 block">
               {t("Schalte die Leiste aus, bevor du Crest deinstallierst. Sonst kommt die Windows-Taskleiste erst bei der nächsten Anmeldung zurück, und blendet sie sich dann automatisch aus, schaltest du das in den Windows-Einstellungen unter Taskleiste aus")}
@@ -85,6 +85,7 @@ export function TaskbarSwitch() {
 
 /** Taskbar → General: the bar on or off, whether it slides away when a window touches it, what a double click beside its buttons does, and where the system icons it leaves out are. */
 export function TaskbarGeneral() {
+  const bar = settings.use().taskbar;
   const { enabled, autoHide, activeScreenOnly, hideAlways, hideMotion, windowAnimation, shape, emptyDouble, flashing, wheelVolume, batteryPercent, statusIcons, allScreens, appsOn, clockAll, winKeys } = settings.use().taskbar;
   // The Store package cannot hand the Windows keys to the bar (Rust keys.rs): no switch there.
   const store = update.use().store;
@@ -115,6 +116,12 @@ export function TaskbarGeneral() {
   return (
     <Group id="settings-taskbar">
       <TaskbarSwitch />
+      <Row icon="keyboard" label={t("Suche mit der Windows-Taste")} hint={t("Experimentell. Umschalt + Start öffnet das Windows-Menü.")}><Switch label={t("Suche mit der Windows-Taste")} checked={bar.winTap} onChange={winTap => setTaskbar({winTap})} /></Row>
+      <Row icon="layers" label={t("Fenstersuche mit Alt + Tab")} hint={t("Experimentell. Ruht im Vollbild.")}><Switch label={t("Fenstersuche mit Alt + Tab")} checked={bar.altTab} onChange={altTab => setTaskbar({altTab})} /></Row>
+      <Row icon="dock_to_bottom" label={t("Einheitliche Leiste")}><Switch label={t("Einheitliche Leiste")} checked={bar.unified} onChange={(on) => setTaskbar({ unified: on })} /></Row>
+      <Row icon="visibility_off" label={t("Windows-Taskleiste ausblenden")}><Switch label={t("Windows-Taskleiste ausblenden")} checked={bar.hideWindows} onChange={(on) => setTaskbar({ hideWindows: on })} /></Row>
+      <Row icon="mouse" label={t("Dashboard nur per Klick öffnen")}><Switch label={t("Dashboard nur per Klick öffnen")} checked={bar.clickOnly} onChange={(on) => setTaskbar({ clickOnly: on })} /></Row>
+      <Row icon="apps" label={t("Crest-Suche über Start öffnen")}><Switch label={t("Crest-Suche über Start öffnen")} checked={bar.crestStart} onChange={(on) => setTaskbar({ crestStart: on })} /></Row>
       <Row
         icon="visibility_off"
         label={t("Automatisch ausblenden")}

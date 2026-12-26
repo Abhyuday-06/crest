@@ -4,6 +4,7 @@ import type { Zone } from "./model.ts";
 export interface FitEntry { id: string; w: number; gives?: "tray" | "widget" }
 /** What the bar measured: everything `fitBar` needs, in CSS px. */
 export interface FitMeasure {
+  balanced?: boolean;
   /** The room inside the bar: innerWidth - 2 * barGap(shape) - 8. */
   inner: number;
   /** Between two items: itemGap(shape). */
@@ -69,6 +70,11 @@ export function fitBar(m: FitMeasure, was: Fit | null): Fit {
     if (m.row) return m.inner - span([...keep("left"), ...keep("center"), ...keep("right")], true);
     const [l, c, r] = [span(keep("left"), m.apps === "left"), span(keep("center"), m.apps === "center"), span(keep("right"), m.apps === "right")];
     // Each side counts once: the centre stays centred while it can and moves aside (TaskbarWindow's grid) before its apps go behind "…".
+    if (m.balanced) {
+      const half = Math.floor((m.inner - c) / 2) - m.gap;
+      // A right-side overflow must yield even when every app fits on the left.
+      return r > half ? half - r : half - l;
+    }
     return m.inner - l - c - r;
   };
   const P = m.full + m.gap;

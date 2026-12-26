@@ -74,7 +74,7 @@ export function startTaskbar() {
       });
   };
   const sync = () => {
-    const { enabled, height, shape, pinned, autoHide, activeScreenOnly, hideAlways, allScreens, appsOn, position, allDesktops, endTask, keepClear } = settings.get().taskbar;
+    const { enabled, hideWindows, unified, height, shape, pinned, autoHide, activeScreenOnly, hideAlways, allScreens, appsOn, position, allDesktops, endTask, keepClear } = settings.get().taskbar;
     const wantTray = trayOnBar(settings.get().taskbar.zones);
     // Outside the queue: a flag the display poll reads, which never waits for a bar to be built or taken down.
     if (`${autoHide}|${activeScreenOnly}|${hideAlways}` !== hides) {
@@ -136,16 +136,18 @@ export function startTaskbar() {
     const docked = shape === "docked";
     // Another shape keeps its room only when asked (#108).
     const clear = !docked && keepClear;
-    const key = `${enabled}|${height}|${docked}|${position}|${clear}`;
+    const key = `${enabled}|${height}|${docked}|${position}|${clear}|${hideWindows}`;
     if (key !== last) {
       last = key;
       // One change at a time, in their order: Rust finishes each (an Off once its window is gone) before the next is sent, after a
       // failed one too.
-      const apply = () => taskbar.apply(enabled, height, docked, position, clear);
+      const apply = () => taskbar.apply(enabled, height, docked, position, clear, hideWindows).catch(() => {
+        if (enabled) setTaskbar({ enabled: false });
+      });
       queue = queue.then(apply, apply);
     }
     // The notch off only while the bar is on (#137), after the bar's change so the bar is there first.
-    const island = !islandOff(settings.get().behavior, enabled);
+    const island = !(unified && enabled) && !islandOff(settings.get().behavior, enabled);
     if (island !== lastIsland) {
       lastIsland = island;
       const send = () => display.island(island);

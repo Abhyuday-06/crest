@@ -130,30 +130,43 @@ fn listed(found: &[WLAN_AVAILABLE_NETWORK]) -> Vec<WifiNetwork> {
 /// The networks in Windows' own list, read in some 30 ms whatever the adapter does: it fills within a second of a scan's start, while
 /// the adapter's report waits some 4 s for the scan's end. None without a WLAN service.
 fn nearby() -> Option<Vec<WifiNetwork>> {
+    wlan_rows().ok()
+}
+
+fn wlan_rows() -> Result<Vec<WifiNetwork>, &'static str> {
     type Adapters = unsafe extern "system" fn(HANDLE, *const c_void, *mut *mut WLAN_INTERFACE_INFO_LIST) -> u32;
     type Networks = unsafe extern "system" fn(HANDLE, *const GUID, u32, *const c_void, *mut *mut WLAN_AVAILABLE_NETWORK_LIST) -> u32;
     type Free = unsafe extern "system" fn(*const c_void);
-    let wlan = Wlan::open()?;
+    let wlan = Wlan::open().ok_or("failed")?;
     unsafe {
-        let adapters: Adapters = transmute(GetProcAddress(wlan.lib, s!("WlanEnumInterfaces"))?);
-        let networks: Networks = transmute(GetProcAddress(wlan.lib, s!("WlanGetAvailableNetworkList"))?);
-        let free: Free = transmute(GetProcAddress(wlan.lib, s!("WlanFreeMemory"))?);
+        let adapters: Adapters = transmute(GetProcAddress(wlan.lib, s!("WlanEnumInterfaces")).ok_or("failed")?);
+        let networks: Networks = transmute(GetProcAddress(wlan.lib, s!("WlanGetAvailableNetworkList")).ok_or("failed")?);
+        let free: Free = transmute(GetProcAddress(wlan.lib, s!("WlanFreeMemory")).ok_or("failed")?);
         let mut all = null_mut();
-        if adapters(wlan.handle, null(), &mut all) != 0 {
-            return None;
+        match adapters(wlan.handle, null(), &mut all) {
+            0 if !all.is_null() => (),
+            5 => return Err("denied"),
+            _ => return Err("failed"),
         }
         let ids: Vec<GUID> = from_raw_parts((&raw const (*all).InterfaceInfo).cast::<WLAN_INTERFACE_INFO>(), (*all).dwNumberOfItems as usize).iter().map(|a| a.InterfaceGuid).collect();
         free(all.cast());
         let mut found = Vec::new();
+        let mut readable = false;
+        let mut denied = false;
         for id in &ids {
             let mut list = null_mut();
             // Refused by an adapter that is off.
-            if networks(wlan.handle, id, 0, null(), &mut list) == 0 {
+            let status = networks(wlan.handle, id, 0, null(), &mut list);
+            denied |= status == 5;
+            if status == 0 && !list.is_null() {
+                readable = true;
                 found.extend_from_slice(from_raw_parts((&raw const (*list).Network).cast::<WLAN_AVAILABLE_NETWORK>(), (*list).dwNumberOfItems as usize));
                 free(list.cast());
             }
         }
-        Some(listed(&found))
+        if !readable && denied { return Err("denied"); }
+        if !readable && !ids.is_empty() { return Err("failed"); }
+        Ok(listed(&found))
     }
 }
 
@@ -214,6 +227,11 @@ async fn run<T: Send + 'static>(job: impl FnOnce() -> Result<T, &'static str> + 
 
 /// Windows' consent, read without prompting: by the page, and by sysevents.rs before it follows Stato's signal.
 pub(crate) fn checked() -> &'static str {
+    // Newer Windows versions can refuse location independently of wiFiControl.
+    use AppCapabilityAccessStatus as A;
+    if matches!(AppCapability::Create(&HSTRING::from("location")).and_then(|c| c.CheckAccess()), Ok(A::DeniedBySystem | A::DeniedByUser)) {
+        return "denied";
+    }
     AppCapability::Create(&HSTRING::from("wiFiControl")).and_then(|c| c.CheckAccess()).map(|s| access_word(s, GRANTED.load(Ordering::Relaxed))).unwrap_or("denied")
 }
 
@@ -259,7 +277,7 @@ fn rescanned<T: Clone>(slot: &Mutex<Option<T>>, find: impl FnOnce() -> Result<T,
 
 /// The first Wi-Fi adapter, "none" without one. Each scan looks it up again, so an adapter plugged or pulled is seen.
 fn find_adapter() -> Result<WiFiAdapter, &'static str> {
-    let all = WiFiAdapter::FindAllAdaptersAsync().and_then(|op| op.join()).map_err(|_| "failed")?;
+    let all = WiFiAdapter::FindAllAdaptersAsync().and_then(|op| op.join()).map_err(scan_error)?;
     all.into_iter().next().ok_or("none")
 }
 
@@ -270,7 +288,7 @@ fn adapter() -> Result<WiFiAdapter, &'static str> {
 
 /// The networks in the adapter's report; one whose read fails is left out.
 fn seen(adapter: &WiFiAdapter) -> Result<Vec<Seen>, &'static str> {
-    let report = adapter.NetworkReport().and_then(|r| r.AvailableNetworks()).map_err(|_| "failed")?;
+    let report = adapter.NetworkReport().and_then(|r| r.AvailableNetworks()).map_err(scan_error)?;
     Ok(report
         .into_iter()
         .filter_map(|n| {
@@ -290,6 +308,22 @@ fn reported(adapter: &WiFiAdapter, ssid: &str) -> Result<Option<WiFiAvailableNet
     Ok(report.into_iter().filter(|n| n.Ssid().is_ok_and(|s| s.to_string_lossy() == ssid)).max_by_key(|n| n.SignalBars().unwrap_or(0)))
 }
 
+fn scan_error(e: windows::core::Error) -> &'static str {
+    if e.code() == windows::Win32::Foundation::E_ACCESSDENIED { "denied" } else { "failed" }
+}
+
+// Only a permitted scan may use the WLAN service's cache. Never turn access denial into "no networks".
+fn fallback(reason: &'static str, read: impl FnOnce() -> Result<Vec<WifiNetwork>, &'static str>) -> Result<WifiList, &'static str> {
+    let empty = |state| Ok(WifiList { state, networks: vec![] });
+    if reason == "denied" { return empty("denied"); }
+    match read() {
+        Err("denied") => empty("denied"),
+        Ok(networks) if !networks.is_empty() || reason == "allowed" => Ok(WifiList { state:"allowed", networks }),
+        _ if reason == "none" || reason == "allowed" => empty(reason),
+        _ => Err("failed"),
+    }
+}
+
 /// The page's rows: after a fresh scan when `scan` (its open, the consent and its refresh button), else as Windows' own list has them
 /// now. Without consent, only the state: nothing else is called.
 #[tauri::command]
@@ -301,7 +335,7 @@ pub async fn taskbar_wifi_scan(window: WebviewWindow, scan: bool) -> Result<Wifi
             return Ok(WifiList { state, networks: vec![] });
         }
         if !scan {
-            return nearby().map(|networks| WifiList { state, networks }).ok_or("failed");
+            return fallback("allowed", wlan_rows);
         }
         // WinRT runs an operation from its creation: the saved profiles are read during the scan and joined after it.
         let saved = ConnectionProfileFilter::new().and_then(|f| {
@@ -314,16 +348,18 @@ pub async fn taskbar_wifi_scan(window: WebviewWindow, scan: bool) -> Result<Wifi
                 drop(after_scan());
                 adapter()
             }
-            // A failed scan still leaves the last report.
-            _held => rescanned(&ADAPTER, find_adapter, |a| a.ScanAsync().map_err(|_| "failed").map(|op| { let _ = op.join(); })),
+            _held => rescanned(&ADAPTER, find_adapter, |a| a.ScanAsync().and_then(|op| op.join()).map_err(scan_error)),
         };
         let adapter = match found {
-            Err("none") => return Ok(WifiList { state: "none", networks: vec![] }),
-            other => other?,
+            Err(reason) => return fallback(reason, wlan_rows),
+            Ok(a) => a,
         };
         // Asked after the scan, so a network joined or left during it shows; it runs alongside the report's read.
         let connected = adapter.NetworkAdapter().and_then(|n| n.GetConnectedProfileAsync()).ok();
-        let seen = seen(&adapter)?;
+        let seen = match seen(&adapter) {
+            Ok(report) => report,
+            Err(reason) => return fallback(reason, wlan_rows),
+        };
         let connected = connected
             .and_then(|op| op.join().and_then(|p| p.WlanConnectionProfileDetails()).and_then(|d| d.GetConnectedSsid()).ok())
             .map(|s| s.to_string_lossy())
@@ -332,7 +368,9 @@ pub async fn taskbar_wifi_scan(window: WebviewWindow, scan: bool) -> Result<Wifi
             .and_then(|op| op.join())
             .map(|list| list.into_iter().filter_map(|p| p.ProfileName().ok()).map(|n| n.to_string_lossy()).collect())
             .unwrap_or_default();
-        Ok(WifiList { state, networks: rows(seen, connected.as_deref(), &saved) })
+        let networks = rows(seen, connected.as_deref(), &saved);
+        if networks.is_empty() { return fallback("allowed", wlan_rows); }
+        Ok(WifiList { state, networks })
     })
     .await
 }
@@ -487,6 +525,17 @@ mod tests {
         for a in [A::Wpa, A::Rsna, A::Wpa3Enterprise192Bits, A::Wpa3Enterprise, A::Ihv, A::Unknown] {
             assert_eq!(kind_of(a), Kind::Enterprise);
         }
+    }
+
+    #[test]
+    fn no_networks_is_distinct_from_denial_and_scan_failure() {
+        assert_eq!(fallback("denied", || panic!("must not read")).unwrap().state, "denied");
+        assert_eq!(fallback("allowed", || Err("denied")).unwrap().state, "denied");
+        assert_eq!(fallback("none", || Ok(vec![])).unwrap().state, "none");
+        assert!(fallback("failed", || Ok(vec![])).is_err());
+        let cached = || Ok(rows(vec![seen("Home", 4, NetworkAuthenticationType::Open80211)], None, &[]));
+        assert_eq!(fallback("failed", cached).unwrap().networks[0].ssid, "Home");
+        assert_eq!(fallback("allowed", cached).unwrap().networks.len(), 1);
     }
 
     #[test]

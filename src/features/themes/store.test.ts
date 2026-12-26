@@ -323,3 +323,7 @@ test("a draft ends the preview when it starts, and wins over a preview still set
   store.discardEdits();
   assert.equal(vars["--color-notch"], light);
 });
+
+// These tests use the default theme with automatic wallpaper colours off.
+export const followed = () => null;
+export const startFollow = () => {};

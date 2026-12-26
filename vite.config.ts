@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
@@ -5,6 +6,10 @@ import { dropThinAndLight } from "./src/ui/phosphorWeights.ts";
 
 // Tauri expects a fixed port and shouldn't watch the Rust files.
 export default defineConfig(({ mode }) => ({
+  define: { "import.meta.env.CREST_STORE": JSON.stringify(process.env.CREST_STORE ?? ""), "import.meta.env.CREST_REV": JSON.stringify(process.env.CREST_REV || (() => {
+    try { return execFileSync("git", ["rev-parse", "--short=12", "HEAD"], { encoding: "utf8" }).trim(); }
+    catch { return "local"; }
+  })()) },
   plugins: [
     react(),
     tailwindcss(),
@@ -38,7 +43,6 @@ export default defineConfig(({ mode }) => ({
     },
   ],
   // The Store package's build, for the tools it leaves out (src/platform/storeBuild.ts).
-  define: { "import.meta.env.CREST_STORE": JSON.stringify(process.env.CREST_STORE ?? "") },
   // Dictionaries and the changelog as JSON.parse("..."), which V8 reads about twice as fast as an object literal. Vite 8 keeps the
   // literal while named exports are on; every JSON import is a default import, so none is needed.
   json: { stringify: true, namedExports: false },
@@ -47,7 +51,7 @@ export default defineConfig(({ mode }) => ({
   // taskbar (the demo has none of them).
   build: {
     rollupOptions: {
-      input: { main: "index.html", ...(mode === "demo" ? {} : { timer: "timer.html", mirror: "mirror.html", settings: "settings.html", taskbar: "taskbar.html" }) } as Record<string, string>,
+      input: { main: "index.html", ...(mode === "demo" ? {} : { timer: "timer.html", mirror: "mirror.html", settings: "settings.html", taskbar: "taskbar.html", desktop: "desktop.html" }) } as Record<string, string>,
     },
   },
   server: {

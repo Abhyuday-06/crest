@@ -13,23 +13,19 @@ import { ForecastSettings } from "./ForecastSettings";
 import { refreshUsage } from "./store";
 
 const hints: Record<UsageId, string> = {
-  claude: "Über Claude Code oder den Sitzungsschlüssel von claude.ai",
-  codex: "Über die Anmeldung der Codex CLI",
-  gemini: "Über die Antigravity-App oder die agy-CLI",
-  cursor: "Über die Anmeldung der Cursor-App",
+  claude: "Nicht verfügbar",
+  codex: "Lokal auf diesem Gerät",
+  gemini: "agy CLI",
+  cursor: "Nicht verfügbar",
   openrouter: "Guthaben und Ausgaben, mit API-Schlüssel",
   deepseek: "Kontostand, mit API-Schlüssel",
   zai: "Limits des Coding-Plans, mit API-Schlüssel",
 };
 
-/**
- * Key sources and their Credential Manager entry; OpenRouter shares the AI chat's key. Claude's is optional: the
- * claude.ai session key, for people with only the desktop app (usage.rs `fetch_claude_web`).
- */
-const keys: Partial<Record<UsageId, SecretName>> = { claude: "usage.claude-web", openrouter: "ai.openrouter", deepseek: "usage.deepseek", zai: "usage.zai" };
+/** Explicit API keys only. */
+const keys: Partial<Record<UsageId, SecretName>> = { openrouter: "ai.openrouter", deepseek: "usage.deepseek", zai: "usage.zai" };
 
 const keyHints: Partial<Record<UsageId, string>> = {
-  claude: "Ohne Claude Code, oder solange dessen Anmeldung zu viele Anfragen meldet: der Cookie sessionKey von claude.ai. Er gibt Zugriff auf dein Konto und bleibt auf diesem Gerät",
   openrouter: "Derselbe Schlüssel wie im AI-Chat",
 };
 

@@ -1,0 +1,13 @@
+{
+  "identifier": "desktop",
+  "windows": [
+    "desktop"
+  ],
+  "platforms": [
+    "windows"
+  ],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten"
+  ]
+}

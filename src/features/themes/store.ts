@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { flushSync } from "react-dom";
 import { createStore } from "../../lib/store";
 import { isNotchWindow } from "../../lib/windowKind";
+import { startFollow, followed } from "./follow";
 import { systemAccent, themeFiles, type SystemAccent } from "../../platform/services";
 import { settingsWindow } from "../../platform/native";
 import { settings, updateSettings } from "../../settings/store";
@@ -90,7 +91,7 @@ function apply() {
   const style: Design = pageDesign === "material" || pageDesign === "crest" ? pageDesign : settings.get().themes.design;
   // The style first: a preview left over when another window switches to Crest must not show there. The draft over the preview:
   // the colour editor shows its own colours whatever card the pointer rests on.
-  const file = draft.get()?.present ?? (style === "material" ? previewTheme.get() : null) ?? savedTheme();
+  const file = draft.get()?.present ?? (style === "material" ? previewTheme.get() : null) ?? followed(darkScheme?.matches ?? true) ?? savedTheme();
   const more = moreContrast?.matches ?? false;
   const black = settings.get().themes.materialBlack;
   const bounce = settings.get().display.bounce;
@@ -184,6 +185,8 @@ export function startThemes() {
     applyFont();
     scheduleNext();
   });
+  startFollow(apply);
+  darkScheme?.addEventListener("change", apply);
   draft.subscribe(apply);
   previewTheme.subscribe(apply);
   moreContrast?.addEventListener("change", apply);

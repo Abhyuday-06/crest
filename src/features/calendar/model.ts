@@ -26,7 +26,7 @@ export interface CalendarSettings {
   sources: CalendarSource[];
   /** A notice in the closed notch before the next event. */
   notice: boolean;
-  noticeMin: 5 | 10;
+  noticeMin: 5 | 10 | 30;
   /** The "Next event" part shows an event starting within this many minutes. */
   horizonMin: number;
 }
@@ -55,7 +55,7 @@ export function normalizeCalendar(saved: unknown): CalendarSettings {
   return {
     sources,
     notice: typeof s.notice === "boolean" ? s.notice : CALENDAR_DEFAULTS.notice,
-    noticeMin: s.noticeMin === 5 ? 5 : 10,
+    noticeMin: s.noticeMin === 30 ? 30 : s.noticeMin === 5 ? 5 : 10,
     horizonMin: HORIZONS.includes(s.horizonMin as (typeof HORIZONS)[number]) ? (s.horizonMin as number) : CALENDAR_DEFAULTS.horizonMin,
   };
 }

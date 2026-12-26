@@ -1,5 +1,18 @@
 # Crest privacy policy
 
+## Windows fork changes · 26 December 2026
+
+This section describes the local [Abhyuday-06 build](https://github.com/Abhyuday-06/crest). The original project's notice follows for shared features. These differences apply to this build.
+
+- The fork uses `io.github.abhyuday06.crest` in local and roaming AppData. Portable settings can live in the adjacent `data` folder. Windows credentials use the `Crest-Abhyuday06/` prefix and are shared between copies of this fork under the same account. No original profile or secrets are imported. The upstream daily count and binary updates are disabled.
+- Local events, pending calendar drafts, selected calendar names, cached appointments, widget choices, public URLs, public handles and journal entries are ordinary application data. Protect the profile, portable folder and backups. Keep secrets out of URLs and field selectors. On disconnect, local pending drafts may still need manual review and removal.
+- Optional Google and Microsoft calendar connections use your browser and a temporary loopback callback. Token refresh and calendar calls happen in the app. Saving to a writable remote calendar sends the reviewed event to the chosen provider. Local events stay local. Disconnect removes the stored grant. Revoke authorization separately at the provider.
+- Reports use the relevant provider, or the public HTTPS endpoint you specify, when you refresh. Air-quality queries include the chosen coordinates. Some existing tools have their own refresh intervals. See [integration details](docs/integrations.md). The fork disables Claude and Cursor login discovery. Configured local usage tools can still process usage records.
+- The switcher reads eligible app titles, icons and previews on the device. The optional keyboard hook tracks gesture state. It does not store typed text. Search runs locally until you choose an online action, apart from features using their own network data such as exchange rates. The wallpaper palette is sampled locally. No screenshot is needed for the palette.
+- [Hidden tests](docs/acceptance.md) use a separate temporary WebView2 directory and do not start shell integration. A forcibly interrupted test could leave a temporary profile under the user's temp directory.
+
+## Original Crest notice
+
 Last updated: 27 November 2026.
 
 Crest is a free, open-source Windows and Mac app by Andrea Loroni. It has no account and no tracking. The only thing that reaches the developer is the anonymous daily count described below, which you can turn off.

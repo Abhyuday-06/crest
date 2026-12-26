@@ -1,0 +1,134 @@
+.unified-pill {
+  margin-block: auto;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 9px;
+  width: clamp(136px, 20vw, 240px);
+  height: calc(100% - 8px);
+  border-radius: 100vw;
+  padding-inline: 14px;
+  background: var(--color-fill-2);
+  box-shadow: inset 0 0 0 1px var(--color-fill-3);
+  font-size: 12px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  transition: background-color 0.12s;
+}
+.unified-pill:hover,
+.unified-pill[aria-expanded="true"] {
+  background: var(--color-fill-3);
+}
+.unified-light {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--color-link);
+}
+.unified-light.reminder,
+.unified-light.finished {
+  background: var(--color-orange, #f28736);
+}
+.unified-day {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 14px;
+  height: 100%;
+  overflow: auto;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.unified-day button {
+  padding: 6px 9px;
+  min-height: 32px;
+  border-radius: 10px;
+  background: var(--color-fill-1);
+  font-weight: 500;
+}
+.unified-day button:hover {
+  background: var(--color-fill-3);
+}
+.unified-day button[aria-pressed="true"] {
+  color: var(--color-notch);
+  background: var(--color-link);
+}
+.unified-day button:disabled {
+  opacity: 0.6;
+}
+.unified-day :focus-visible,
+.unified-pill:focus-visible {
+  outline: 2px solid var(--color-link);
+  outline-offset: -2px;
+}
+@media (forced-colors: active) {
+  .unified-pill,
+  .unified-day button {
+    border: 1px solid ButtonText;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .unified-pill {
+    transition: none;
+  }
+}
+
+.unified-day {
+  padding: 16px;
+  gap: 10px;
+}
+.unified-day .unified-heading {
+  font-size: 16px;
+  letter-spacing: -0.3px;
+  font-weight: 600;
+  padding-inline: 1px;
+  background: transparent;
+}
+.unified-day button {
+  border-radius: 11px;
+  transition:
+    background 0.12s,
+    color 0.12s;
+}
+.unified-days button {
+  padding-block: 9px;
+  gap: 3px;
+}
+.unified-days button:not([aria-pressed="true"]) span {
+  color: var(--color-label-2);
+}
+.unified-day .unified-grid button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 12px;
+  min-width: 0;
+  text-align: start;
+}
+.unified-grid button svg {
+  color: var(--color-link);
+  flex-shrink: 0;
+}
+.unified-day form:focus-within {
+  outline: 1px solid var(--color-link);
+}
+.unified-day form input {
+  outline: 0;
+}
+.unified-day form button:enabled {
+  background: var(--color-link);
+  color: var(--color-notch);
+}
+.unified-day img {
+  flex-shrink: 0;
+}
+.unified-day :is(input, button) {
+  min-height: 32px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .unified-day button {
+    transition: none;
+  }
+}

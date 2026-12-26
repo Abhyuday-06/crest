@@ -6,7 +6,7 @@ import { noticeCard } from "../../notch/row/NoticeCard";
 import type { CalendarEvent } from "../../platform/services";
 import { t } from "../../i18n";
 import { meetingLink } from "./model";
-import { dismissCalendarNotice, joinMeeting } from "./store";
+import { dismissCalendarNotice, snoozeEvent, joinMeeting } from "./store";
 
 /** The event about to start as a card: its title, the time, Join (online meetings) and dismiss. A click on the text opens the Calendar. */
 export function calendarNotice(e: CalendarEvent, max: number) {
@@ -19,9 +19,10 @@ export function calendarNotice(e: CalendarEvent, max: number) {
       title: e.title || t("(Ohne Titel)"),
       text: formatTime(e.start),
       onOpen: () => openOn("calendar"),
-      actionsWidth: link ? 2 * BUTTON + 6 : BUTTON,
+      actionsWidth: link ? 3 * BUTTON + 12 : 2 * BUTTON + 6,
       actions: (
         <>
+          <NoticeButton label={t("5 Minuten später")} onClick={() => snoozeEvent(e)}>5′</NoticeButton>
           {link && (
             <NoticeButton label={t("Beitreten")} onClick={() => joinMeeting(e.id, link)}>
               <VideoCamera size={12} weight="fill" />

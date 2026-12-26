@@ -763,7 +763,7 @@ export function Notch() {
           plus={plusDock}
         >
           {/* The closed parts keep the dark tokens on the black notch whatever the theme (src/features/themes), and their order on screen in any language. */}
-          <div data-theme-ink dir="ltr" className="contents" style={{ ...closedInk, ...closedGlass, ...(inkFade && { transition: CLOSED_INK_FADE }) }}>
+          <div data-dock-glass={closedLook ? glass : "open"} data-theme-ink dir="ltr" className="contents" style={{ ...closedInk, ...closedGlass, ...(inkFade && { transition: CLOSED_INK_FADE }) }}>
             {/* Laid out at their designed size and drawn at the content scale, from the edge (the column from its centre). */}
             <div className="absolute inset-0" style={{ transform: `scale(${scale})`, transformOrigin: side ? "50% 50%" : "50% 0" }}>
               {/* presenceAffectsLayout off, here and for the panel below: on, every render hands the motion elements inside a new context, which draws them all, memo or not. */}

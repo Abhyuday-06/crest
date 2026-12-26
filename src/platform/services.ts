@@ -40,7 +40,7 @@ import { demoFiles, demoPaste } from "./drop";
 
 // ---------- Secrets (Credential Manager) ----------
 
-export type SecretName = "t212.key" | "t212.secret" | "ai.anthropic" | "ai.openai" | "ai.openrouter" | "ai.gemini" | "ai.custom" | "translate.deepl" | "discord.secret" | "usage.deepseek" | "usage.zai" | "usage.claude-web" | "github.token" | "stripe.key" | "cloudflare.token" | PortfolioSecret | CalendarSecret;
+export type SecretName = "t212.key" | "t212.secret" | "ai.anthropic" | "ai.openai" | "ai.openrouter" | "ai.gemini" | "ai.custom" | "translate.deepl" | "discord.secret" | "usage.deepseek" | "usage.zai" | "usage.claude-web" | "github.token" | "stripe.key" | "polar.key" | "lemon.key" | "paddle.key" | "dodo.key" | "linear.key" | "plausible.key" | "youtube.key" | "x.key" | "instagram.key" | "tiktok.key" | "supabase.key" | "shopify.key" | "dub.key" | "datafast.key" | "cloudflare.token" | PortfolioSecret | CalendarSecret;
 
 /** A calendar source's ICS link or CalDAV app password (src-tauri/src/calendar.rs). */
 export type CalendarSecret = `calendar.${string}`;
@@ -1531,8 +1531,8 @@ export const taskbar = {
   /** On or off, `height` CSS px tall, docked to the screen's edge (no gaps) or not, on the bottom or the top edge. The notch only. */
   /** How windows animate into and out of the bar (src-tauri taskbar/genie); "off" also while the bar is off. Windows only. */
   windowAnimation: (kind: "off" | "genie"): Promise<void> => (isNative ? invoke("taskbar_window_animation", { kind }) : Promise.resolve()),
-  apply: (enabled: boolean, height: number, docked: boolean, edge: "bottom" | "top", keepClear = false): Promise<void> =>
-    isNative ? invoke("taskbar_apply", { enabled, height, docked, edge, keepClear }) : Promise.resolve(),
+  apply: (enabled: boolean, height: number, docked: boolean, edge: "bottom" | "top", keepClear = false, hideWindows = false): Promise<void> =>
+    isNative ? invoke("taskbar_apply", { enabled, height, docked, edge, keepClear, hideWindows }) : Promise.resolve(),
   /** The Start entries pinned on Windows' taskbar, in Windows' order; empty when none is pinned or none can be read, an error only when the Start list cannot be read. The notch and the settings only. */
   importPins: (): Promise<Favorite[]> => (isNative ? invoke<Favorite[]>("taskbar_import_pins") : Promise.resolve([])),
   /** The ids to remember (those pinned on Windows' taskbar now, then those the read missed but kept), the apps pinned there and the ids unpinned since `last` (the `now` of the answer before; null the first time, which changes nothing); `ok` false with all else empty when that cannot be read, and nothing is to change. The notch only. */
@@ -1759,7 +1759,7 @@ export const taskbar = {
     return () => void off.then((f) => f());
   },
   /** One of Windows' settings pages, by name (Rust maps it to its URI). */
-  settings: (page: "home" | "saver" | "airplane" | "ethernet" | "wifi" | "bluetooth" | "location" | "microphone" | "camera" | "mixer" | "night" | "dnd" | "access" | "hotspot"): Promise<void> => (isNative ? invoke("taskbar_settings", { page }) : Promise.resolve()),
+  settings: (page: "home" | "saver" | "airplane" | "ethernet" | "wifi" | "networks" | "bluetooth" | "location" | "microphone" | "camera" | "mixer" | "night" | "dnd" | "access" | "hotspot"): Promise<void> => (isNative ? invoke("taskbar_settings", { page }) : Promise.resolve()),
   /**
    * In a bar: it shows or hides (a full-screen app, the hide hotkey, slid off the screen); Rust sends each bar its own, which pauses
    * its widgets. On this window only: a listener for any target would also hear the other bars'.
@@ -2186,7 +2186,7 @@ export interface RunningApp {
 /** in-use: another program holds the combination. */
 export type HotkeyState = "unset" | "active" | "in-use" | "invalid";
 /** `tools`: each tool shortcut sent, by tool id (an older backend leaves it out). */
-export type HotkeyStates = { open: HotkeyState; hide: HotkeyState; resize: HotkeyState; find: HotkeyState; mic: HotkeyState; search?: HotkeyState; todoDone?: HotkeyState; tools?: Record<string, HotkeyState> };
+export type HotkeyStates = { open: HotkeyState; hide: HotkeyState; resize: HotkeyState; find: HotkeyState; mic: HotkeyState; search?: HotkeyState; switcher?:HotkeyState; todoDone?: HotkeyState; tools?: Record<string, HotkeyState> };
 export interface HotkeyConfig {
   open: string;
   hide: string;
@@ -2196,6 +2196,7 @@ export interface HotkeyConfig {
   /** The bar's search: only while the bar is on and no full-screen app is in front. */
   search: string;
   /** Complete the bar's Next to-do objective: only while the bar and Next to-do widget are on. */
+  switcher: string;
   todoDone: string;
   /** The tools' own shortcuts: each opens the notch on its tool (shell.rs). */
   tools: { id: string; keys: string }[];
@@ -2243,6 +2244,7 @@ export const windowShell = {
           find: config.find ? "active" : "unset",
           mic: config.mic ? "active" : "unset",
           search: config.search ? "active" : "unset",
+          switcher: config.switcher ? "active" : "unset",
           todoDone: config.todoDone ? "active" : "unset",
           tools: Object.fromEntries(config.tools.map((x) => [x.id, "active" as const])),
         }),

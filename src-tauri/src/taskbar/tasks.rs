@@ -654,7 +654,7 @@ fn active_seen(live: (isize, isize), seen: (isize, isize), listed: &[isize]) -> 
 
 /// The title. Another process's window gives it without a message, so a hung app never holds the thread; Crest's own windows,
 /// which would get one, are never listed.
-fn title(hwnd: HWND) -> String {
+pub(super) fn title(hwnd: HWND) -> String {
     let mut buf = [0u16; 256];
     let len = unsafe { GetWindowTextW(hwnd, &mut buf) }.max(0) as usize;
     String::from_utf16_lossy(&buf[..len])
@@ -716,6 +716,7 @@ fn listed_on(pids: &[(isize, u32)], monitors: &HashMap<isize, isize>, id: isize,
 /// Whether bar `label` on `monitor` may show `id`'s live preview (preview.rs): a listed window, still of the process it was
 /// listed with, that this bar shows a button for. The pid is read before the lock is taken, so no call to Windows runs under it.
 pub(super) fn previewable(id: isize, label: &str, monitor: isize) -> bool {
+    if label == "desktop" { return super::desktop::allowed(id); }
     let pid_now = display::window_pid(HWND(id as _));
     let last = last();
     listed_on(&last.pids, &last.monitors, id, pid_now, (APPS_ON.load(Ordering::SeqCst), label == super::bar::LABEL), monitor, &last.bars)

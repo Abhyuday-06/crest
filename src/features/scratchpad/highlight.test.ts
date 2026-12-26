@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { LANGUAGES, tokenize } from "./highlight.ts";
+import { LANGUAGES, indentOf, tokenize } from "./highlight.ts";
 
 const kinds = (text: string, lang: Parameters<typeof tokenize>[1]) => tokenize(text, lang).filter((t) => t.kind !== "plain").map((t) => `${t.kind}:${t.text}`);
 
@@ -28,4 +28,16 @@ test("python comments and triple quotes", () => {
 
 test("plain text is one run", () => {
   assert.deepEqual(tokenize("const x // y", "plain"), [{ kind: "plain", text: "const x // y" }]);
+});
+
+test("Java annotations, text blocks and suffixed literals", () => {
+  assert.deepEqual(kinds('@Override public long get() { return 42L; } // x', 'java'),
+    ['keyword:@Override','keyword:public','keyword:long','keyword:return','number:42L','comment:// x']);
+  assert.deepEqual(kinds('"""class\n/* x */"""', 'java'), ['string:"""class\n/* x */"""']);
+  assert.equal(indentOf("java"), "    ");
+});
+test("C++ directives, raw strings and digit separators", () => {
+  assert.deepEqual(kinds(`#include <vector>\nconstexpr auto n = 1'024ULL; /* ok */ R"(//)"`, 'cpp'),
+    ['keyword:#include','keyword:constexpr','keyword:auto',"number:1'024ULL",'comment:/* ok */','string:R"(//)"']);
+  assert.equal(indentOf("cpp"), "    ");
 });

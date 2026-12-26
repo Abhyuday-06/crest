@@ -277,6 +277,10 @@ fn check_fetch(req: &FetchRequest, domains: &[String]) -> Result<(reqwest::Url, 
 pub async fn plugins_fetch(id: String, request: FetchRequest, app: AppHandle) -> Result<FetchResponse, String> {
     let m = installed(&app, &id)?;
     let (url, method) = check_fetch(&request, &m.permissions.network)?;
+    fetch(url,method,request).await
+}
+
+async fn fetch(url: reqwest::Url, method: reqwest::Method, request: FetchRequest) -> Result<FetchResponse, String> {
     let host = url.host_str().ok_or("bad-url")?.to_string();
     let addrs: Vec<std::net::SocketAddr> = tokio::time::timeout(Duration::from_secs(5), tokio::net::lookup_host((host.as_str(), 443)))
         .await
@@ -497,4 +501,129 @@ mod tests {
         assert_eq!(check_fetch(&req("https://api.github.com/", None, &many, None), &d).err(), Some("header"));
         assert_eq!(check_fetch(&req("https://api.github.com/", Some("POST"), &[], Some(MAX_REQUEST_BODY + 1)), &d).err(), Some("body-too-large"));
     }
+}
+
+#[tauri::command]
+pub async fn widget_dashboard(id:String) -> Result<(),String> {
+    let rows:Vec<Value> = serde_json::from_str(include_str!("../../src/features/taskbar/catalogue.json")).map_err(|_|"catalogue")?;
+    let url=rows.iter().find(|row| row["id"]==id).and_then(|row|row["url"].as_str())
+        .filter(|url| url.starts_with("https://")).ok_or("unavailable")?;
+    crate::open_url(url)
+}
+
+fn widget_endpoint(raw:&str,field:&str)->Result<reqwest::Url,&'static str>{
+    let url = reqwest::Url::parse(raw).map_err(|_|"bad-url")?;
+    let domain = url.host_str().filter(|h| manifest::valid_domain(h)).ok_or("domain")?;
+    if raw.len()>1024 || url.query().is_some() || url.fragment().is_some() || !url.username().is_empty() || url.password().is_some() {
+        return Err("bad-url")
+    }
+    if !field.is_empty() && (field.len()>128 || field.split('.').count()>8 || field.split('.').any(|part| {
+        part.is_empty() || !part.bytes().all(|b| b.is_ascii_alphanumeric() || b==b'_' || b==b'-')
+    })) { return Err("field") }
+    manifest::allowed_url(raw,&[domain.to_owned()])
+}
+
+fn scalar(response:FetchResponse,field:&str)->Result<String,&'static str>{
+    match response.status {
+        200..=299 if field.is_empty() => return Ok(response.status.to_string()),
+        200..=299 => {},
+        300..=399 => return Err("redirect"),
+        401|403 => return Err("denied"),
+        429 => return Err("rate-limit"),
+        _ => return Err("http")
+    }
+    let data:Value = serde_json::from_str(&response.body).map_err(|_|"json")?;
+    let mut value=&data;
+    for key in field.split('.') {
+        value = if value.is_array() {key.parse::<usize>().ok().and_then(|i|value.get(i))} else {value.get(key)}.ok_or("field")?;
+    }
+    match value {
+        Value::String(v) if !v.trim().is_empty() && v.chars().count()<=120 && !v.chars().any(char::is_control) => Ok(v.clone()),
+        Value::Number(_) | Value::Bool(_) => Ok(value.to_string()),
+        _ => Err("scalar")
+    }
+}
+
+#[tauri::command]
+pub async fn widget_json(url:String,field:String)->Result<String,String>{
+    let endpoint=widget_endpoint(&url,&field)?;
+    let data=fetch(endpoint, reqwest::Method::GET, FetchRequest{url,method:None,headers:BTreeMap::new(),body:None}).await?;
+    scalar(data,&field).map_err(str::to_owned)
+}
+
+#[test]
+fn widget_limits(){
+    for url in ["http://example.org","https://localhost","https://127.0.0.1","https://a:b@example.org","https://example.org/?key=x","https://example.org:9876"] {
+        assert!(widget_endpoint(url,"x").is_err(),"{url}");
+    }
+    assert!(widget_endpoint("https://example.org","items.0.n").is_ok());
+    assert!(widget_endpoint("https://example.org","items[0]()").is_err());
+    let response = |status|FetchResponse{status,content_type:String::new(),body:r#"{"items":[{"n":0}]}"#.into()};
+    assert_eq!(scalar(response(200),"items.0.n"),Ok("0".into()));
+    assert_eq!(scalar(response(200),"items"),Err("scalar"));
+    assert_eq!(scalar(response(403),""),Err("denied"));
+    assert_eq!(scalar(response(302),""),Err("redirect"));
+    assert_eq!(scalar(response(429),""),Err("rate-limit"));
+}
+
+// Read only the immediate title child of a feed entry. Never follow embedded
+// URLs or render markup. External entities and DTDs are unsupported.
+fn headlines(body: &str) -> Result<Vec<String>, String> {
+    use quick_xml::{events::Event, Reader};
+    let mut xml = Reader::from_str(body);
+    let mut depth = 0;
+    let mut entry = None;
+    let mut titles = Vec::new();
+    loop {
+        match xml.read_event().map_err(|_| "xml")? {
+            Event::Start(e) => {
+                depth += 1;
+                if depth > 48 { return Err("depth".into()); }
+                match e.local_name().as_ref() {
+                    "item" | "entry" if entry.is_none() => entry = Some(depth),
+                    "title" if entry == Some(depth - 1) => {
+                        let raw = xml.read_text(e.name()).map_err(|_| "xml")?;
+                        depth -= 1;
+                        let s = raw.trim();
+                        let clean = if let Some(data) = s.strip_prefix("<![CDATA[").and_then(|v| v.strip_suffix("]]>")) {
+                            data.to_owned()
+                        } else {
+                            if s.contains('<') { continue; }
+                            quick_xml::escape::unescape(s).map_err(|_| "entity")?.into_owned()
+                        };
+                        let title: String = clean.trim().chars().filter(|c| !c.is_control()).take(180).collect();
+                        if !title.is_empty() && !titles.contains(&title) { titles.push(title); }
+                        if titles.len() == 8 { break; }
+                    }
+                    _ => {}
+                }
+            }
+            Event::End(_) => {
+                if entry == Some(depth) { entry = None; }
+                depth -= 1;
+            }
+            Event::Eof if depth == 0 => break,
+            Event::Eof | Event::DocType(_) => return Err("xml".into()),
+            _ => {}
+        }
+    }
+    if titles.is_empty() { return Err("empty".into()); }
+    Ok(titles)
+}
+
+#[tauri::command]
+pub async fn widget_headlines(url: String) -> Result<String, String> {
+    let endpoint = widget_endpoint(&url, "")?;
+    let data = fetch(endpoint, reqwest::Method::GET, FetchRequest { url, method: None, headers: BTreeMap::new(), body: None }).await?;
+    scalar(FetchResponse{ status: data.status, content_type: String::new(), body: String::new() }, "")?;
+    Ok(headlines(&data.body)?.join("\n"))
+}
+
+#[test]
+fn plain_text_feed_titles_only() {
+    assert_eq!(headlines("<rss><channel><title>Channel</title><item><title>A &amp; B</title></item><item><title><![CDATA[C]]></title></item></channel></rss>").unwrap(), ["A & B", "C"]);
+    assert_eq!(headlines("<feed><entry><title>Story</title></entry></feed>").unwrap(), ["Story"]);
+    assert!(headlines("<!DOCTYPE rss><rss/>").is_err());
+    assert!(headlines("<entry><title><script/></title></entry>").is_err());
+    assert!(headlines("<entry><title>a").is_err());
 }

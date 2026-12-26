@@ -1,3 +1,4 @@
+import {extraNames} from "./catalogue";
 // Each tool a button on Crest's bar can open (model.ts TOOL_BUTTONS): its name (a key for t()), icon and hue as the notch's tool
 // list (tabs.ts) has them. The bar draws its buttons without that list, which its page loads only once the bar is up (ToolPanel.tsx
 // loadTabs); toolInfo.test.ts holds the two together. The settings use it too.
@@ -69,3 +70,5 @@ export const toolInfo: Record<string, { label: string; icon: Icon; hue?: Hue }> 
   files: { label: "Dateien", icon: Files, hue: "lime" },
   find: { label: "Auf dem Bildschirm suchen", icon: MagnifyingGlass },
 };
+
+for(const [key,label] of Object.entries(extraNames)) toolInfo[key]={label,icon:Gauge};

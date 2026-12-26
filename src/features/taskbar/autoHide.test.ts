@@ -54,3 +54,10 @@ test("a bar stepped aside for Windows' search panel takes no clicks at all, not 
   // Back once the panel goes: as before.
   assert.deepEqual(zones({ bands: [band], open: [], on: false, down: false, aside: false, width: 1920, height: 632 }), [band]);
 });
+
+test("edge-only mode ignores foreground, alerts and Windows flyouts, but keeps an interaction alive", () => {
+  const idle = {on:true, always:true, covered:false, pointer:false, open:false, attention:true, held:true};
+  assert.equal(slides(idle), true);
+  for (const key of ["pointer", "open", "brief"]) assert.equal(slides({...idle,[key]:true}),false);
+  assert.equal(slides({...idle,on:false}),false);
+});

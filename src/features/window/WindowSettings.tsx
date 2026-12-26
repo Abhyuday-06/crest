@@ -199,6 +199,7 @@ const hotkeyLabel: Record<HotkeyKind, string> = {
   find: "Auf dem Bildschirm suchen",
   mic: "Mikrofon stummschalten",
   search: "Suche der Leiste öffnen",
+  switcher: "Fenster suchen",
   todoDone: "Nächstes To-do abhaken",
 };
 const hotkeyHint: Record<HotkeyKind, string> = {
@@ -210,6 +211,7 @@ const hotkeyHint: Record<HotkeyKind, string> = {
   find: "Liest den Text auf allen Bildschirmen und öffnet die Suche darin",
   mic: "Schaltet das Standard-Mikrofon stumm und wieder ein, von überall",
   search: "Öffnet die Suche von Crests Leiste aus jeder App; ruht, solange eine App im Vollbild läuft",
+  switcher: "Experimentell. Ruht im Vollbild.",
   todoDone: "Hakt das nächste offene To-do im Widget „Nächstes To-do“ der Leiste als erledigt ab",
 };
 const recordErrors: Record<RecordError, string> = {
@@ -228,6 +230,7 @@ function Shortcuts() {
       {!noWinApis && <HotkeyRow kind="find" icon="screen_search_desktop" />}
       <HotkeyRow kind="mic" icon="mic_off" />
       {!noWinApis && <HotkeyRow kind="search" icon="search" />}
+      {!noWinApis && <HotkeyRow kind="switcher" icon="layers" />}
       {!noWinApis && <HotkeyRow kind="todoDone" icon="check_circle" />}
       <ToolHotkeys />
     </Group>

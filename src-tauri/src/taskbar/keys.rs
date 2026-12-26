@@ -408,6 +408,7 @@ fn set_status(app: &AppHandle, status: &'static str) {
 /// Answers the status.
 #[tauri::command]
 pub async fn taskbar_keys(on: bool, start: bool, app: AppHandle) -> String {
+    if on && crate::recovery::other_manager() { return "partial".into(); }
     // The Store package's registry writes land in its own copy of the user's hive, which Explorer never reads for
     // DisabledHotkeys: the keys stay with Windows there, and the settings hide the switch.
     if cfg!(feature = "store") {

@@ -60,11 +60,11 @@ export function useReadings(closed: ClosedSettings, gaming: boolean, noTime = fa
   useFpsPolling(gaming);
   const f = fps.use();
   const st = system.use();
-  // While the bar shows the battery (its widget, or else Stato) it shows there alone, out of the notch and the Hardware widget (model.ts).
-  const widget = settings.use((s) => barShowsBattery(s.taskbar));
+  // An edge-only bar is normally hidden. Keep the selected battery reading visible in the island.
+  const widget = settings.use((s) => barShowsBattery(s.taskbar) && !(s.taskbar.autoHide && s.taskbar.hideAlways));
   const stats = st.stats;
   if (stats?.gpu != null) gpuSeen = true;
-  if (!gaming && (!closed.parts.readings || !stats)) return [];
+  if (!gaming && (!closed.parts.readings || (!stats && !(closed.readings.battery && st.battery)))) return [];
   const on = closed.readings, list: Reading[] = [];
   const share = (id: ReadingId, v: number | null) => list.push({ id, value: v, level: ofShare(v ?? 0) });
   if (gaming) list.push({ id: "fps", value: f.value, level: 0 });
@@ -132,7 +132,7 @@ export function ReadingView({ reading }: { reading: Reading }) {
   const label = spoken(reading);
   const detailW = id === "battery" && reserveTime ? batteryTimeRoom() : 0;
   return (
-    <span className="flex shrink-0 items-center" style={{ gap: DIAL_GAP, width: readingWidth(id, !!reserveTime), color }} role={label ? "img" : undefined} aria-label={label}>
+    <span data-reading={id} className="flex shrink-0 items-center" style={{ gap: DIAL_GAP, width: readingWidth(id, !!reserveTime), color }} role={label ? "img" : undefined} aria-label={label}>
       <span className="flex shrink-0 items-center" style={{ color: iconColor }}>
         {id === "fps" ? (
           <span className="text-caption font-medium text-label-3">FPS</span>
