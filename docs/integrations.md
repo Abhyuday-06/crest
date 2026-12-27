@@ -1,6 +1,73 @@
 # Optional integrations
 
-Local search, timers, the calendar, journal and the unified bar can run without accounts. Never paste browser cookies, other apps' tokens, personal session files or database administrator credentials. Use keys issued for these integrations with the least available access. Read the provider's pricing and quota terms before enabling a service. No provider was signed into during development.
+Local search, timers, the calendar, journal and the unified bar can run without accounts. Never paste browser cookies, other apps' tokens, personal session files or database administrator credentials. Use keys issued for these integrations with the least available access. Read the provider's pricing and quota terms before enabling a service.
+
+## Gmail on Windows
+
+Open the envelope in the floating dock, select **Sign in with Google** and approve access in your browser. Use **Add account** for another inbox. A managed Workspace account may need administrator approval. You can use the rest of Crest without signing in.
+
+If you cannot find the sign-in tab, click **Open in Chrome** at the top of the Gmail panel. This option appears when Crest detects a standard Chrome installation on Windows. It starts a new sign-in in a separate Chrome window and leaves your default browser unchanged. Use the newest window and close any older sign-in tabs. **Cancel** stops the pending attempt immediately so you can use **Add account** again. Existing inboxes stay connected. If Google blocks an account, check the reason on Google's page. Changing browsers cannot override a school or workplace restriction.
+
+### One-time setup for the publisher
+
+1. Select a Google Cloud project owned by Crest’s publisher and [enable the Gmail API](https://console.cloud.google.com/apis/library/gmail.googleapis.com).
+2. In [Google Auth Platform](https://console.cloud.google.com/auth/branding), enter the app name and contact details. Under [Audience](https://console.cloud.google.com/auth/audience), choose **External** for personal accounts. In Testing, add every address you’ll try as a test user.
+3. In [Data Access](https://console.cloud.google.com/auth/scopes), declare `https://www.googleapis.com/auth/gmail.metadata` for inbox previews, `https://www.googleapis.com/auth/gmail.readonly` for the optional reader and `https://www.googleapis.com/auth/gmail.modify` for optional auto-read. In [Clients](https://console.cloud.google.com/auth/clients), create an OAuth client of type **Desktop app**. Download its JSON and keep it outside the repository. [Google desktop setup](https://developers.google.com/workspace/gmail/api/quickstart/python)
+4. To try it on this PC first, choose **Gmail → Publisher setup** in an unconfigured build and pick the file. For distribution, pass its full path on every release build from a Windows build shell. The executable, installer and portable ZIP then share the same Google client.
+
+```powershell
+.\scripts\build-windows.ps1 -GoogleDesktopJson 'C:\private\crest-desktop.json'
+.\scripts\verify-windows.ps1
+```
+
+The build accepts the equivalent `CREST_GOOGLE_DESKTOP_JSON` environment variable. It validates the `installed` section and embeds only its client ID and desktop client secret. Desktop clients are public. Anyone with the executable can extract these values. Never supply web app credentials, a service account or personal tokens. Keep the JSON out of source control and use a dedicated desktop registration. An earlier local import takes priority so existing accounts keep using the same client. [Google native apps](https://developers.google.com/identity/protocols/oauth2/native-app)
+
+Google requires separate permission for each inbox. The publisher's [Audience settings](https://support.google.com/cloud/answer/15549945?hl=en) determine who can sign in.
+
+- **External · Testing** requires each address on the test list. Adding an address lets that account request access. The account owner still approves Gmail access in Crest. For Gmail, this permission expires after seven days.
+- **External · In production** lets any Google account attempt sign-in without a tester list. New grants have no seven-day testing expiry. Existing connections may need **Manage accounts → Reconnect** once. No rebuild is needed to change the audience.
+
+To switch an existing project to production, first save the public homepage, privacy policy URL and matching authorized domain under **Branding**. Then select **Audience → Publish app**. The [homepage and privacy policy source](gmail-site/) for this Windows fork deploys separately from the desktop build. Update the hosted pages if Gmail data use changes.
+
+Google classifies all three Gmail permissions as [restricted](https://developers.google.com/workspace/gmail/api/auth/scopes). Google's [personal-use exception](https://developers.google.com/identity/protocols/oauth2/production-readiness/restricted-scope-verification) may apply for your own accounts or a few people you know. Google can still show a warning, cap the number of accounts or restrict access. Before public distribution, complete the required verification, including the consent screen, privacy policy and scope justification.
+
+### Using the inbox
+
+The envelope shows unread **messages in Inbox** across connected accounts. Counts above 999 display as **999+** in the closed dock. Open the dock to see the total, switch accounts or view up to 12 unread messages per account. The initial import sets a baseline. A blue dot flags newly detected mail while Crest is running. Select **New** to filter, or the check mark to clear the indicators in Crest.
+
+Select an inbox and choose **Recent** for its 12 newest messages, including read mail. It opens automatically if that inbox has no unread mail. **Unread** and **All inboxes** continue to show unread messages only. Recent uses the existing preview permission and leaves the unread count unchanged. Reconnecting is unnecessary for this change.
+
+Select a message to read it in the dock. On the first use for each inbox, choose **Enable reading** and review Google's read-only permission for that same account. You can decline and keep using previews. The permission covers the mailbox. Crest requests the selected message only when you open it, displays plain text and leaves the message unread. The reader skips attachments and remote images. Some formatted, image-only or very large messages may show partial or no text.
+
+Choose **Enable auto-read** in a message or under **Manage accounts** to mark messages as read when their text appears in the dock. Approve the same inbox in Google. You can go straight from previews to auto-read. Google’s `gmail.modify` permission covers reading, composing, sending and changing mail. Crest only [removes the unread label](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/modify) from the individual message shown. It does not modify other messages in the conversation. The badge updates after Gmail confirms the change. A failed download leaves mail unread. If a label update fails, the reader offers **Retry** or **Reconnect**.
+
+Select **Auto-read on** under **Manage accounts** to stop future updates for that inbox. This setting is stored with the connection in Windows Credential Manager. Turning it off keeps the Google permission. To remove it, revoke access at Google and reconnect with previews or reading only.
+
+The reader keeps web links clickable. Formatted links show the sender’s label alongside the destination host. Hover for the full address. Long URLs may be shortened on screen. Clicking a link opens it in your default browser. Only HTTP and HTTPS addresses without embedded credentials can open. Images, attachments and scripts stay inactive.
+
+Use **Inbox** or **Escape** to go back. **Open in Gmail** opens the selected conversation in your browser, where Gmail's read settings apply. The separate **Open Gmail** button on the inbox opens Gmail without selecting an email.
+
+An amber dot means an account may be stale. Check the panel for errors. Refresh manually or wait for the automatic check every 90 seconds. The scheduler pauses offline, while the screen sleeps, in a remote Windows session and when locked. Disable the Gmail **tool** to stop checks. Turning off only the closed-row item hides the badge. The Windows taskbar widget is optional and opens the same dock.
+
+Crest uses the system browser, PKCE and a temporary local callback. It checks the [profile history ID](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users/getProfile) before refreshing the [Inbox label count](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.labels), [matching IDs](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/list) and [message metadata](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/get). Mail headers and displayed text stay in memory and are excluded from backups. **Manage accounts** lets you disconnect individual accounts. After the last disconnect, **Remove local client** clears a manually imported client. Use [Google connections](https://myaccount.google.com/connections) to revoke Google-side consent. Keep your downloaded JSON private. Outlook and Google Calendar connections are separate.
+
+## Microsoft To Do on Windows
+
+Crest can sync selected lists from one personal Microsoft account. Your existing projects stay local, even if a project and a Microsoft list share a name. Outlook Calendar uses a separate connection.
+
+1. From the repository root, run `.\scripts\setup-todo.ps1` once for your Windows user. It downloads Microsoft.Graph.Authentication 2.42.0 from PowerShell Gallery, checks the package hash and Microsoft signatures and installs it in the fork's LocalAppData folder. Repeat this step if you move a portable copy to a new PC.
+2. Open **To-dos → Microsoft To Do → Sign in with Microsoft**. Choose your personal account and grant Microsoft Graph Command Line Tools permission to read and write tasks (`Tasks.ReadWrite`). The Microsoft Graph PowerShell SDK manages sign-in for the current Windows user.
+3. The panel starts with the default Tasks list. Turn on the lists you want. Pick a project marked with a cloud to create a synced task. Create and rename lists in Microsoft To Do, then refresh the panel to see new lists and select them.
+
+For a first connection with an existing Graph sign-in, quit Crest and launch `crest.exe --setup-todo` to import all currently available lists. The setup result in `todo-result.txt` in the profile contains the process ID, success flag and counts. Running this again with an existing connection retains your selection.
+
+Crest sends changes shortly after you edit a task. It checks for remote changes every five minutes while running, when you reopen a stale view and when you click refresh. Offline edits stay in the profile until sync resumes. Sync covers task titles, completion, stars, due dates and reminders. Colors stay local. Manage notes, attachments, recurrence and checklist items in Microsoft To Do. Import skips alerts for reminders that have already passed.
+
+**Deleting a synced task deletes it in Microsoft To Do.** Turning a list off removes its synced copy in Crest after pending edits have synced. Disconnecting instead keeps local copies of all linked projects and stops sync. The SDK stays signed in. To clear the Graph PowerShell session separately, use `Disconnect-MgGraph` in a session with the module loaded. This can affect other tools using that session.
+
+If both sides change the same field before sync, check **Recovered tasks** for the local copy. If a new task was sent but Microsoft did not confirm it, refresh and check the Microsoft list before retrying creation. Backups keep task content and omit the connection and queued remote actions.
+
+See [Microsoft Graph PowerShell sign-in](https://learn.microsoft.com/en-us/powershell/microsoftgraph/authentication-commands?view=graph-powershell-1.0), [Microsoft To Do API](https://learn.microsoft.com/en-us/graph/api/resources/todo-overview?view=graph-rest-1.0) and [incremental task updates](https://learn.microsoft.com/en-us/graph/api/todotask-delta?view=graph-rest-1.0).
 
 ## Calendars
 

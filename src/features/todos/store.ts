@@ -1,7 +1,8 @@
+import { removeTasks } from "./syncModel";
 import { createStore } from "../../lib/store";
 import { alarmRinging, playAlarm } from "../../lib/sound";
 import { settings } from "../../settings/store";
-import { DEFAULT_PROJECT, completeNextTask, migrate, type Task, type TodoState } from "./model";
+import { DEFAULT_PROJECT, completeNextTask, migrate, removeLocalProject, type Task, type TodoState } from "./model";
 import { MAX_WAIT_MS, dueReminders, nextAlert, snoozeAt, wait } from "./schedule";
 
 const KEY = "notch:todo-projects";
@@ -36,7 +37,7 @@ export const todoActions = {
     }));
   },
   patch: (id: string, p: Partial<Pick<Task, "text" | "starred" | "color">>) => patchTask(id, p),
-  remove: (id: string) => todos.set((s) => ({ ...s, tasks: s.tasks.filter((t) => t.id !== id) })),
+  remove: (id: string) => todos.set((s) => removeTasks(s, (t) => t.id === id)),
   /** A new due time also re-arms the reminder; null removes both. */
   setDue: (id: string, due: number | null) => patchTask(id, { due, alertAt: due }),
   toggleDone: (id: string) =>
@@ -48,20 +49,14 @@ export const todoActions = {
       return tasks === s.tasks ? s : { ...s, tasks };
     }),
   snooze: (id: string) => patchTask(id, { alertAt: snoozeAt(Date.now()) }),
-  clearDone: (projectId: string) => todos.set((s) => ({ ...s, tasks: s.tasks.filter((t) => !(t.projectId === projectId && t.done)) })),
+  clearDone: (projectId: string) => todos.set((s) => removeTasks(s, (t) => t.projectId === projectId && t.done)),
 
   addProject(name: string) {
     const id = crypto.randomUUID();
     todos.set((s) => ({ ...s, projects: [...s.projects, { id, name }], active: id }));
   },
   renameProject: (id: string, name: string) => todos.set((s) => ({ ...s, projects: s.projects.map((p) => (p.id === id ? { ...p, name } : p)) })),
-  /** Deletes the project with its tasks; the last project stays. */
-  removeProject: (id: string) =>
-    todos.set((s) => {
-      if (s.projects.length <= 1) return s;
-      const projects = s.projects.filter((p) => p.id !== id);
-      return { projects, active: s.active === id ? projects[0].id : s.active, tasks: s.tasks.filter((t) => t.projectId !== id) };
-    }),
+  removeProject: (id: string) => todos.set((s) => removeLocalProject(s, id)),
   setActive: (id: string) => todos.set((s) => ({ ...s, active: id })),
 };
 

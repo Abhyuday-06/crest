@@ -930,6 +930,7 @@ pub fn spawn(app: AppHandle, window: WebviewWindow) {
         let mut last_fullscreen_any = false;
         let mut last_behavior: Option<Behavior> = None;
         let mut last_foreground = HWND::default();
+        let mut last_snip = None;
         // The window the rules read (`ruled_front`).
         let mut ruled = HWND::default();
         let (mut front, mut behind) = (Known::default(), Known::default());
@@ -957,6 +958,24 @@ pub fn spawn(app: AppHandle, window: WebviewWindow) {
             ruled = ruled_front(foreground, own, crate::taskbar::screens::is_bar(foreground.0 as isize), ruled);
             let monitor = unsafe { MonitorFromWindow(own, MONITOR_DEFAULTTONEAREST) };
             let fg = read_foreground(ruled, own, monitor, &mut front);
+            // Snipping Tool's New button and delayed captures do not go
+            // through the keyboard hook. Reuse the existing foreground check.
+            if clipping_host(&fg.name) {
+                if last_snip.is_none_or(|at: std::time::Instant| at.elapsed() >= Duration::from_secs(3)) {
+                    crate::taskbar::desktop::prepare_snip(&app);
+                    last_snip = Some(std::time::Instant::now());
+                }
+                // The clipping canvas covers the monitor. Keep the previous
+                // display rules and z-order while Windows takes its snapshot.
+                // Hiding the bar here races the capture, and raising it would
+                // put the live bar over the frozen selection rectangle.
+                if fg.context.is_fullscreen() || monitor_rect(monitor).is_some_and(|(m, _)| covers(frame_rect(ruled), m)) {
+                    last_foreground = foreground;
+                    continue;
+                }
+            } else {
+                last_snip = None;
+            }
             // Looked up only where it can matter: nothing in front fills the monitor.
             let bg = (rules.background_matters() && fg.context == Context::Desktop)
                 .then(|| read_background(ruled, own, monitor, &mut behind))
@@ -1103,6 +1122,11 @@ impl Known {
 /// lists do (tasks.rs): read as the window in front, the notch would answer for whatever is behind it (#111).
 fn ruled_front(foreground: HWND, own: HWND, is_bar: bool, before: HWND) -> HWND {
     if is_bar || foreground == own { before } else { foreground }
+}
+
+#[cfg(windows)]
+fn clipping_host(name: &str) -> bool {
+    ["SnippingTool", "ScreenClippingHost", "SnippingToolHost"].iter().any(|n| name.eq_ignore_ascii_case(n))
 }
 
 #[cfg(windows)]
@@ -1323,6 +1347,15 @@ pub(crate) fn is_desktop(hwnd: HWND) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn clipping_canvas_names_are_exact_and_case_insensitive() {
+        assert!(clipping_host("SNIPPINGTOOL"));
+        assert!(clipping_host("ScreenClippingHost"));
+        assert!(!clipping_host("ExampleSnippingTool"));
+        assert!(!clipping_host(""));
+    }
 
     #[cfg(windows)]
     #[test]

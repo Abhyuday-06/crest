@@ -22,6 +22,7 @@ export const TOOL_IDS = [
   "github",
   "leetcode",
   "calendar",
+  "gmail",
   "notices",
   "capture",
   "recorder",

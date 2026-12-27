@@ -14,6 +14,7 @@ export const WIDGET_TOOLS: Record<string, string> = {
   timer: "Timer",
   weather: "Wetter",
   discord: "Discord",
+  gmail: "Gmail",
   github: "GitHub",
   leetcode: "LeetCode",
   calendar: "Kalender",

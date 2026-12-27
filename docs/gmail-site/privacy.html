@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy policy · Crest for Windows</title>
+  <meta name="description" content="How the independent Windows build of Crest accesses, uses, stores and removes Gmail data.">
+  <link rel="icon" href="crest.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <a class="brand" href="./"><img src="crest.svg" alt="" width="34" height="34">Crest</a>
+    <a href="./">Crest for Windows</a>
+  </header>
+  <main class="policy">
+    <h1>Privacy policy</h1>
+    <p class="date">Updated 26 December 2026</p>
+    <p>This policy covers the Gmail connection in the independent Windows fork of Crest. You can use the desktop dock without connecting an inbox. Google asks for your permission in your browser for each account you choose.</p>
+    <h2>What the dock reads</h2>
+    <p>Inbox previews use Google’s <code>gmail.metadata</code> permission. Crest checks your email address to identify the inbox and a mailbox history ID to detect changes. It reads the Inbox unread count and, for up to 12 recent unread messages per account, message and thread IDs, sender, subject and arrival time. This permission excludes message bodies.</p>
+    <p>When you select an inbox, <strong>Recent</strong> can show those same details for its latest 12 messages, including ones you’ve already read. Recent opens automatically when the selected inbox has no unread mail. The combined view and background checks use unread messages only.</p>
+    <h2>Reading a message in the dock</h2>
+    <p>Choosing <strong>Enable reading</strong> starts a separate consent step for that inbox. Google’s <code>gmail.readonly</code> permission allows reading mail and settings across the entire mailbox, including attachments. You can keep using previews without granting it.</p>
+    <p>Crest uses this access to keep showing previews and to request the message you select. Google may include inline data in its response. The reader displays text, skips file attachments and does not load remote images or run scripts. Background checks do not request message bodies.</p>
+    <h2>Optional auto-read</h2>
+    <p>Choose <strong>Enable auto-read</strong> for an inbox to mark messages as read in Gmail. Google’s <code>gmail.modify</code> permission covers the whole mailbox and allows reading, composing, sending and modifying mail. Crest continues to display previews and selected messages. Its only change to mail is to remove the <code>UNREAD</code> label from the individual message after its text appears in the dock. Crest does not send, delete or archive your mail.</p>
+    <p>Previews, background checks and failed downloads leave messages unread. In <strong>Manage accounts</strong>, select <strong>Auto-read on</strong> to stop future changes. This keeps your Google grant in place. To remove it, revoke access in your Google Account.</p>
+    <h2>Where data goes</h2>
+    <p>The Windows app connects directly to Google over HTTPS. Opening a conversation passes the selected account address and thread ID to Gmail in your browser. Your browser may save that URL in its history, and Gmail may mark the message as read. Clicking a link in a message opens the selected web address in your browser. The destination site can see your visit.</p>
+    <p>Crest does not send your mail data to the publisher, this website, advertisers or analytics services. It does not sell your data or use it to train AI models. Other Crest windows can show the combined unread count and connection status.</p>
+    <h2>Storage and removal</h2>
+    <p>Windows Credential Manager stores each connected address, its reading and auto-read preferences and its Google refresh token under your Windows account until you disconnect it. This lets Crest check mail while the app is running. Previews stay in memory and clear when you quit Crest. The reader keeps the selected message in memory while it is open. Crest excludes previews, messages and credentials from its backups.</p>
+    <p>In the dock, open <strong>Gmail → Manage accounts</strong>. Choose the trash icon for an inbox and confirm <strong>Disconnect</strong> to remove its saved connection from this PC. This leaves your mail in Gmail. To revoke the permission at Google, remove Crest from <a href="https://myaccount.google.com/connections">your Google Account connections</a>.</p>
+    <h2>Google API use</h2>
+    <p>Crest’s use and transfer of information received from Google APIs follows the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including its Limited Use requirements.</p>
+    <h2>Website and support</h2>
+    <p>These pages contain no trackers or sign-in forms. The hosting provider, <a href="https://vercel.com/legal/privacy-policy">Vercel</a>, processes web requests, including IP addresses, to serve and protect the site. The Gmail connection runs in the desktop app.</p>
+    <p>For privacy questions, use the support address shown in Crest’s Google consent screen. Please keep passwords, authorization codes and private messages out of support requests.</p>
+  </main>
+  <footer><span>Independent Windows fork of Crest</span><a href="./">Home</a></footer>
+</body>
+</html>

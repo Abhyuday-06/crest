@@ -39,6 +39,7 @@ import { CryptoSource, CurrencySource } from "./marketSources";
 import { CloudflareSource, RevenueSource } from "./serviceSources";
 import { variantOf } from "./model";
 import { BAR_TOOLS } from "./panelModel";
+import { mailBadge } from "../gmail/store";
 import { useSlice } from "./slice";
 import { topApp, type TopApp } from "./systemWidgets";
 import { UnreadSource } from "./unreadSource";
@@ -256,6 +257,10 @@ const SOURCES: Partial<Record<PartId, () => ReactNode>> = {
   calendar: CalendarSource,
   downloads: DownloadsSource,
   discord: DiscordSource,
+  gmail: function MailSource() {
+    useSlice("gmail", mailBadge.use());
+    return null;
+  },
   github: GithubSource,
   leetcode: LeetcodeSource,
   script: ScriptSource,

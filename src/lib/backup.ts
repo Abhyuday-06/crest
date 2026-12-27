@@ -39,13 +39,22 @@ function keys(storage: StorageLike): string[] {
   return out;
 }
 
+// Restored projects stay local. A backup must never replay queued Microsoft writes or deletes.
+function localOnly(key: string, value: unknown) {
+  if (key === "notch:todo-projects" && value && typeof value === "object" && "microsoft" in value) {
+    const { microsoft: _removed, ...rest } = value;
+    return rest;
+  }
+  return value;
+}
+
 export function collectBackup(storage: StorageLike, version: string, now = new Date()): Backup {
   const data: Record<string, unknown> = {};
   for (const key of keys(storage).filter(ours).sort()) {
     const raw = storage.getItem(key);
     if (raw === null) continue;
     try {
-      data[key] = JSON.parse(raw);
+      data[key] = localOnly(key, JSON.parse(raw));
     } catch {
       // Not JSON: no store wrote it, so it is not data a restore could give back.
     }
@@ -65,7 +74,7 @@ export function readBackup(text: string): { backup: Backup } | { error: BackupEr
   if (!b || typeof b !== "object" || b.app !== "Crest" || typeof b.format !== "number") return { error: "not-backup" };
   if (b.format > BACKUP_FORMAT) return { error: "newer" };
   if (!b.data || typeof b.data !== "object" || Array.isArray(b.data)) return { error: "not-backup" };
-  const data = Object.fromEntries(Object.entries(b.data).filter(([key]) => ours(key)));
+  const data = Object.fromEntries(Object.entries(b.data).filter(([key]) => ours(key)).map(([k, v]) => [k, localOnly(k, v)]));
   if (Object.keys(data).length === 0) return { error: "empty" };
   return {
     backup: {

@@ -170,8 +170,13 @@ fn stamp() -> Stamp {
 
 /// Windows' own Screenshots folder (Pictures\Screenshots, where Win+PrtScn saves), wherever it was moved to.
 pub(crate) fn screenshots_dir() -> Option<PathBuf> {
+    screenshot_folder(true)
+}
+
+pub(crate) fn screenshot_folder(create: bool) -> Option<PathBuf> {
     unsafe {
-        let p = SHGetKnownFolderPath(&FOLDERID_Screenshots, KF_FLAG_CREATE, None).ok()?;
+        let flags = if create { KF_FLAG_CREATE } else { KF_FLAG_DEFAULT };
+        let p = SHGetKnownFolderPath(&FOLDERID_Screenshots, flags, None).ok()?;
         let dir = p.to_string().ok().map(PathBuf::from);
         CoTaskMemFree(Some(p.0 as _));
         dir
@@ -179,7 +184,7 @@ pub(crate) fn screenshots_dir() -> Option<PathBuf> {
 }
 
 /// Where screenshots went up to 0.3.2; still listed so older ones don't vanish from Recent.
-fn old_screenshots_dir(app: &AppHandle) -> Option<PathBuf> {
+pub(crate) fn old_screenshots_dir(app: &AppHandle) -> Option<PathBuf> {
     Some(app.path().picture_dir().ok()?.join("Crest").join("Screenshots"))
 }
 
@@ -835,6 +840,10 @@ pub fn capture_delete(path: String, app: AppHandle) -> Result<(), String> {
     if !inside || !ext_ok || !p.is_file() {
         return Err("not-capture".into());
     }
+    recycle_capture(&path)
+}
+
+pub(crate) fn recycle_capture(path: &str) -> Result<(), String> {
     // Double-null-terminated list of one path.
     let from: Vec<u16> = path.encode_utf16().chain([0, 0]).collect();
     let mut op = SHFILEOPSTRUCTW {

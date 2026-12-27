@@ -275,6 +275,12 @@ export function onGlassLiveStop(handler: (e: { gen: number; reason: string }) =>
   return () => void off.then((f) => f());
 }
 
+export function onSnip(handler: () => void): () => void {
+  if (!isNative) return () => {};
+  const off = listen("glass://snip", handler);
+  return () => void off.then((f) => f());
+}
+
 /** The session locked, away on a remote client, or the screen asleep or just back (`status://session`), sent when one changes. */
 export function onSessionState(handler: (s: { locked: boolean; remote: boolean; asleep: boolean }) => void): () => void {
   if (!isNative) return () => {};

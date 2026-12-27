@@ -42,6 +42,7 @@ export interface BarFeed {
   readings: Reading[];
   /** CPU % over the last 30 s, one a second, sent only while the hardware's version is "line"; null for a gap, since the feed crosses the windows as JSON and NaN arrives as null. */
   spark: (number | null)[];
+  gmail: import("../gmail/model").Badge | null;
   github: { count: number; level: number } | null;
   /** The GitHub widget's Overview: stars, open PRs and open issues of the repo picked or all the user's own (github/overview.ts). */
   githubOverview: { stars: number; prs: number; issues: number } | null;
@@ -89,6 +90,7 @@ export const EMPTY_FEED: BarFeed = {
   rings: [],
   readings: [],
   spark: [],
+  gmail: null,
   github: null,
   githubOverview: null,
   leetcode: null,

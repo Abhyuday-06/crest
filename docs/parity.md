@@ -16,7 +16,7 @@ Paths are relative to `src/features` and `src-tauri/src` unless qualified. See [
 |Status in QuickPanel, Windows toggles|Reuses network, Bluetooth, volume, audio route, brightness, saver, microphone, night light and tray functions. Adds lock and screenshot actions.|Source and build checks. Actual device support, denied access and labelled settings fallbacks need live checks.|
 |Wallpaper service, themes, BarGlass|Per-window color from IDesktopWallpaper, solid fallback, downsampling and native cache. Debounced changes reject stale replies. Controls include freeze, strength, manual accent, light/dark/system choice and reset. Bar forces an opaque surface while following.|Palette tests for dark, light and saturated seeds. Check slideshows, span crop, external changes, two displays, effective control contrast and glass restoration on real Windows. Surface token tests alone do not cover the final pixels everywhere.|
 |SearchPanel and search modules|Standalone desktop.html and shared command previews. Local initials and typo ranking. Indexed files, apps, recents, windows, tools and allowlisted Windows pages. Typing alone does not invoke an AI endpoint. Shift-click Start requests native Start.|Offline unit tests and browser previews. 43.2, 600 seconds, 25 minutes and Friday 07:00 tested. One focus countdown observed. Native app activation, permission-aware recents, copy and faster repeated Enter need a VM.|
-|Switcher, tasks.rs, preview.rs|desktop.rs enumerates listable windows in Z order with foreground first. Checks PID and window eligibility again. DWM slots, fallback, filtering, arrows, click, reverse cycling, release and cancellation in desktop/main.tsx.|Rapid taps can activate the next eligible window directly. Held cycling retains preview slots. An icon cache is capped at 96 paths. Tested cycling, filtering and focused Alt editing. Z order approximates recent use. Test minimized, elevated and protected windows, repeated titles, fast release, close mid-switch, DWM resource disposal and monitor changes.|
+|Switcher, tasks.rs, preview.rs|desktop.rs enumerates listable windows in Z order with foreground first. Checks PID and window eligibility again. DWM slots, fallback, filtering, arrows, click, reverse cycling, release and cancellation in desktop/main.tsx.|Rapid taps can activate the next eligible window directly. Held cycling retains preview slots. An icon cache is capped at 96 paths. If the previous app keeps the foreground, a held gesture can request it once via a temporary [Windows hotkey](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-registerhotkey) for the [unassigned key 0xE8](https://learn.microsoft.com/en-us/windows/win32/inputdev/virtual-key-codes). No Alt or Tab is synthesized. The panel checks actual foreground ownership after WebView2 blur. If Windows still denies focus, Tab cycling and Alt release remain available. The switcher uses [WebView2 keyboard accelerators](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2controller#add_acceleratorkeypressed) and a DOM fallback for focused Alt edits. Windows [translates the keys](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-tounicodeex) using the active layout. The global gesture hook never receives search text for filtering. Z order approximates recent use. Test minimized, elevated and protected windows, repeated titles, fast release, close mid-switch, DWM resource disposal and monitor changes.|
 |Keyboard in shell.rs, window/store, taskbar/override_keys.rs|Independent shortcut configuration plus experimental opt-in low-level Win tap and Alt+Tab gestures. Hook state is modifiers and actions. Text stays in the focused view. Bar shortcuts and takeovers pause with gaming/full-screen settings.|Win chord and Alt ownership fixtures include late releases and suspension transitions. See [Microsoft reserved shortcuts](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-registerhotkey), [hook timing](https://learn.microsoft.com/en-us/windows/win32/winmsg/lowlevelkeyboardproc) and [input restrictions](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendinput). Native reliability and conflicts remain unverified.|
 |Floating dock and bottom bar|The optional `--frosted-dock` setup applies a top Liquid Glass capsule, clock and charge and edge reveal. `--restore-dock` restores the prior affected settings.|Preset and interaction tests. Live glass falls back when blocked by accessibility, fullscreen or power state.|
 |Nearby Wi-Fi|A refused scan clears stale networks. An allowed empty scan checks the WLAN service. The Windows network picker stays accessible independently of the list.|Consent and scan failure tests. Access depends on Windows location policy.|
@@ -54,8 +54,8 @@ Every row passed the catalogue structure and normalization check. That check doe
 |Weather|8|0|7|1|0|0|
 |Apps and files|7|6|0|1|0|0|
 |Stocks and crypto|3|0|3|0|0|0|
-|Online and mail|4|2|1|0|1|0|
-|Total|115|50|44|9|12|0|
+|Online and mail|4|2|2|0|0|0|
+|Total|115|50|45|9|11|0|
 
 ### Finance
 
@@ -141,7 +141,7 @@ Every row passed the catalogue structure and normalization check. That check doe
 |Screen time|`screen-time`|Bar · `screentime / hourly`|live|Hourly breakdown. Requires tracking to be enabled.|
 |Pomodoro|`pomodoro`|Bar · `timer / ring`|partial|Focus ring and shared focus rounds. No separate cycle scheduler.|
 |Timer|`timer`|Bar · `timer / countdown`|live|Shared live countdown. Browser focus test.|
-|To-dos|`to-dos`|Tool · `tool:todos`|live|Full task list.|
+|To-dos|`to-dos`|Tool · `tool:todos`|live|Local projects and optional [Microsoft To Do sync](integrations.md#microsoft-to-do-on-windows). Tested list import, incremental reads and one task through creation, edit, completion and removal.|
 |Notes|`notes`|Bar · `note`|live|Existing note part. Check long edits.|
 |Calendar|`calendar`|Bar · `clock / digital`|partial|Clock panel opens agenda. Day editor also available via pill.|
 |WhatsApp|`whatsapp`|Link · [open](https://web.whatsapp.com)|dashboard-only|No personal inbox import or private web session access.|
@@ -209,7 +209,7 @@ Every row passed the catalogue structure and normalization check. That check doe
 |---|---|---|---|---|
 |Storage|`storage`|Bar · `disk / all`|live|All drives. Verify eject and access restrictions.|
 |Recycle Bin|`recycle-bin`|Sys · `sys:recycle`|live|Existing Windows Recycle Bin panel.|
-|Screenshot|`screenshot`|Extra · `tool:extra_screenshot`|live|Opens native clipping.|
+|Screenshot|`screenshot`|Extra · `tool:extra_screenshot`|live|Quick panel → Screenshot prepares the dock and auto-hidden taskbar before opening Snipping Tool. Active Windows shortcut handling also observes Win+Shift+S and Print Screen. Capture privacy still applies.|
 |Apps|`apps`|Tool · `tool:launcher`|live|Launcher tool.|
 |Recently opened|`recently-opened`|Sys · `sys:recent`|live|Windows recent items subject to settings.|
 |Search|`search`|Sys · `sys:searchbox`|live|Search box. Four command previews checked.|
@@ -230,4 +230,4 @@ Every row passed the catalogue structure and normalization check. That check doe
 |Wallpaper|`wallpaper`|Bar · `wallpaper / thumb`|live|Local picture thumbnail and wallpaper tool.|
 |Headlines|`headlines`|Public · `tool:extra_headlines`|configured-but-untested|Up to eight RSS or Atom titles. XML fixtures.|
 |A line a day|`a-line-a-day`|Extra · `tool:extra_a-line-a-day`|live|Local date-keyed journal with 280-character entries.|
-|Gmail|`gmail`|Link · [open](https://mail.google.com)|dashboard-only|Needs independent consent and a minimal metadata-only unread count.|
+|Gmail|`gmail`|Bar · `gmail`|partially verified|Multiple inboxes connected in the production project. The text reader passed synthetic tests. Check live read-only consent and message display separately for each account. See [publisher instructions](integrations.md#one-time-setup-for-the-publisher).|

@@ -28,3 +28,8 @@ dist-site
 .taste-skill/
 
 /dist-windows/
+
+# Google desktop OAuth downloads
+client_secret*.json
+crest-desktop*.json
+credentials.json

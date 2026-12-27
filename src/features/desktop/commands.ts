@@ -110,8 +110,7 @@ export function systemHits(input: string): Hit[] {
   });
 }
 
-// Alt is held while switching. WebView2 can treat Alt+letter as a menu
-// mnemonic. Handle it only in this focused input and leave IME/AltGr alone.
+// Shared by the focused WebView2 accelerator and DOM keyboard paths.
 export function editFilter(value: string, key: string, start: number, end: number) {
   if (key === "Backspace") {
     const before = Array.from(value.slice(0, start));
@@ -119,6 +118,6 @@ export function editFilter(value: string, key: string, start: number, end: numbe
     const prefix = before.join("");
     return { text: prefix + value.slice(end), caret: prefix.length };
   }
-  if (Array.from(key).length !== 1 || value.length >= 256) return null;
+  if (Array.from(key).length !== 1 || value.length - (end - start) + key.length > 256) return null;
   return { text: value.slice(0, start) + key + value.slice(end), caret: start + key.length };
 }

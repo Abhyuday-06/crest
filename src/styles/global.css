@@ -409,6 +409,25 @@ body {
   background: var(--dot);
   animation: privacy-pulse 1.1s ease-in-out infinite alternate;
 }
+[data-moving-part] { filter: opacity(.5); cursor: grabbing; }
+[data-insert]::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  background: var(--color-link);
+  border-radius: 4px;
+  box-shadow: 0 0 5px var(--color-link);
+}
+[data-insert="left"]::after { left: -4px; width: 2px; height: 70%; }
+[data-insert="right"]::after { right: -4px; width: 2px; height: 70%; }
+[data-insert="top"]::after { top: -3px; height: 2px; width: 70%; }
+[data-insert="bottom"]::after { bottom: -3px; height: 2px; width: 70%; }
+
+@keyframes mail-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
 @keyframes privacy-pulse {
   from {
     opacity: 0;

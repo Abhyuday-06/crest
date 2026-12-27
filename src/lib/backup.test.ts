@@ -90,3 +90,13 @@ test("scheduling into a full storage throws and changes nothing", () => {
   assert.throws(() => scheduleRestore(storage, backup));
   assert.deepEqual(storage.dump(), { "notch:note": '"Old"' });
 });
+
+test("To Do backup preserves tasks without the account, metadata or pending writes", () => {
+  const key = "notch:todo-projects";
+  const entry = { tasks: [{ text: "own" }], microsoft: { account: "id", deleted: ["old"] } };
+  const backup = collectBackup(memory({ [key]: JSON.stringify(entry) }), "1");
+  assert.deepEqual(backup.data[key], { tasks: entry.tasks });
+  const restored = readBackup(JSON.stringify({ ...backup, data: { [key]: entry } }));
+  assert.ok("backup" in restored);
+  assert.deepEqual(restored.backup.data[key], { tasks: entry.tasks });
+});

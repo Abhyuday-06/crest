@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { AlarmIcon, Broom, Check, Clock, ClockClockwise, Plus, Star, X } from "../../ui/iconset";
+import { ArrowsClockwise, Cloud, WarningCircle, AlarmIcon, Broom, Check, Clock, ClockClockwise, Plus, Star, X } from "../../ui/iconset";
 import { springs } from "../../design/motion";
 import { HeaderActions, HeaderButton } from "../../notch/header";
 import { Segmented } from "../../ui/controls";
@@ -9,6 +9,8 @@ import { locale, t } from "../../i18n";
 import { DEFAULT_PROJECT, TASK_COLORS, nextTask, sortTasks, type Project, type Task, type TaskColor } from "./model";
 import { dayDiff, defaultDay, dueAt, parseTime } from "./schedule";
 import { dueTasks, todoActions, todos } from "./store";
+import { MicrosoftPanel, syncProblem } from "./MicrosoftPanel";
+import { supported, visibleTasks, refreshTasks, syncStatus } from "./sync";
 import { colorVar } from "./colors";
 import { DateChip, useDraftDate } from "./DraftDate";
 
@@ -22,7 +24,15 @@ import { DateChip, useDraftDate } from "./DraftDate";
  * Each project shows its next task under its name, so switching is rarely needed to know what comes next.
  */
 export function TodosView() {
-  const { projects, active, tasks } = todos.use();
+  const { projects, active, tasks, microsoft } = todos.use();
+  const [panel, setPanel] = useState(false);
+  const [limit, setLimit] = useState(45);
+  const sync = syncStatus.use();
+  const linked = !!microsoft?.links.some((l) => l.project === active);
+  useEffect(() => {
+    if (supported) visibleTasks();
+  }, []);
+  useEffect(() => setLimit(45), [active]);
   const due = dueTasks.use();
   const [draft, setDraft] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
@@ -47,50 +57,92 @@ export function TodosView() {
 
   return (
     <div className="flex h-full gap-3 px-4 pt-1 pb-1">
-      {mine.some((x) => x.done) && (
+      {linked && supported && !panel && (
+        <HeaderActions>
+          <HeaderButton
+            label={sync.error ? syncProblem(sync.error) : t("Aktualisieren")}
+            onClick={() => (sync.error ? setPanel(true) : void refreshTasks())}
+          >
+            {sync.error ? (
+              <WarningCircle size={15} className="text-orange" />
+            ) : (
+              <ArrowsClockwise size={15} weight="bold" className={sync.busy ? "motion-safe:animate-spin" : ""} />
+            )}
+          </HeaderButton>
+        </HeaderActions>
+      )}
+      {!linked && !panel && mine.some((x) => x.done) && (
         <HeaderActions>
           <HeaderButton label={t("Erledigte entfernen")} onClick={() => todoActions.clearDone(active)}>
             <Broom size={14} weight="bold" />
           </HeaderButton>
         </HeaderActions>
       )}
-      <Projects projects={projects} active={active} tasks={tasks} ringing={new Set(due.map((x) => x.projectId))} />
+      <div className="flex w-[150px] shrink-0 flex-col">
+        <Projects onPick={() => setPanel(false)} projects={projects} active={active} tasks={tasks} ringing={new Set(due.map((x) => x.projectId))} />
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <form
-          className="flex h-9 shrink-0 items-center gap-2 rounded-[12px] bg-fill-1 px-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            add();
-          }}
-        >
-          <Plus size={14} weight="bold" className="text-label-3" />
-          <input
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            placeholder={t("Neue Aufgabe")}
-            className="min-w-0 flex-1 bg-transparent text-body text-label outline-none placeholder:text-label-4"
-          />
-          <span className="tabular text-caption text-label-3">{t("{n} offen", { n: open })}</span>
-        </form>
-        <DateChip date={date} now={now} />
-
-        <div className="-mx-1 mt-1.5 flex-1 overflow-y-auto px-1 [scrollbar-width:none]">
-          {mine.length === 0 && <div className="flex h-full items-center justify-center text-body text-label-3">{t("Nichts offen")}</div>}
-          <AnimatePresence initial={false}>
-            {mine.map((task) => (
-              <TaskRow
-                key={task.id}
-                task={task}
-                now={now}
-                ringing={ringing.has(task.id)}
-                editing={editing === task.id}
-                onEdit={() => setEditing((e) => (e === task.id ? null : task.id))}
-              />
-            ))}
-          </AnimatePresence>
-        </div>
+        {supported && (
+          <button
+            aria-pressed={panel}
+            onClick={() => setPanel(!panel)}
+            className="pressable -ms-1 flex h-8 shrink-0 items-center gap-1.5 rounded-[10px] px-2 text-footnote text-label-2 hover:bg-fill-1 aria-pressed:bg-fill-2"
+          >
+            {sync.error ? (
+              <WarningCircle size={15} className="text-orange" />
+            ) : sync.busy ? (
+              <ArrowsClockwise size={15} className="motion-safe:animate-spin text-link" />
+            ) : (
+              <Cloud size={15} weight="duotone" className="text-link" />
+            )}
+            Microsoft To Do
+          </button>
+        )}
       </div>
+      {panel ? (
+        <MicrosoftPanel close={() => setPanel(false)} />
+      ) : (
+        <div className="flex min-w-0 flex-1 flex-col">
+          <form
+            className="flex h-9 shrink-0 items-center gap-2 rounded-[12px] bg-fill-1 px-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              add();
+            }}
+          >
+            <Plus size={14} weight="bold" className="text-label-3" />
+            <input
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              placeholder={t("Neue Aufgabe")}
+              className="min-w-0 flex-1 bg-transparent text-body text-label outline-none placeholder:text-label-4"
+            />
+            <span className="tabular text-caption text-label-3">{t("{n} offen", { n: open })}</span>
+          </form>
+          <DateChip date={date} now={now} />
+
+          <div className="-mx-1 mt-1.5 flex-1 overflow-y-auto px-1 [scrollbar-width:none]">
+            {mine.length === 0 && <div className="flex h-full items-center justify-center text-body text-label-3">{t("Nichts offen")}</div>}
+            <AnimatePresence initial={false}>
+              {mine.slice(0, linked ? limit : mine.length).map((task) => (
+                <TaskRow
+                  key={task.id}
+                  linked={linked}
+                  task={task}
+                  now={now}
+                  ringing={ringing.has(task.id)}
+                  editing={editing === task.id}
+                  onEdit={() => setEditing((e) => (e === task.id ? null : task.id))}
+                />
+              ))}
+            </AnimatePresence>
+            {linked && mine.length > limit && (
+              <button className="pressable w-full rounded-lg bg-fill-1 py-2 text-footnote text-link" onClick={() => setLimit(limit + 45)}>
+                Show more ({mine.length - limit})
+              </button>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -110,10 +162,23 @@ function useMinute(): number {
   return now;
 }
 
-function Projects({ projects, active, tasks, ringing }: { projects: Project[]; active: string; tasks: Task[]; ringing: Set<string> }) {
+function Projects({
+  onPick,
+  projects,
+  active,
+  tasks,
+  ringing,
+}: {
+  onPick: () => void;
+  projects: Project[];
+  active: string;
+  tasks: Task[];
+  ringing: Set<string>;
+}) {
   const [adding, setAdding] = useState(false);
+  const ms = todos.use((s) => s.microsoft);
   return (
-    <nav className="-ms-1 flex w-[150px] shrink-0 flex-col">
+    <nav className="-ms-1 flex min-h-0 flex-1 flex-col">
       <div className="flex-1 overflow-y-auto [scrollbar-width:none]">
         {projects.map((p) => (
           <ProjectRow
@@ -123,7 +188,9 @@ function Projects({ projects, active, tasks, ringing }: { projects: Project[]; a
             ringing={ringing.has(p.id)}
             open={tasks.filter((x) => x.projectId === p.id && !x.done).length}
             next={nextTask(tasks, p.id)}
-            deletable={projects.length > 1}
+            onPick={onPick}
+            linked={!!ms?.links.some((l) => l.project === p.id)}
+            deletable={projects.length > 1 + (ms?.links.length ?? 0) && !ms?.links.some((l) => l.project === p.id)}
           />
         ))}
         {adding && (
@@ -133,13 +200,19 @@ function Projects({ projects, active, tasks, ringing }: { projects: Project[]; a
               placeholder={t("Projektname")}
               onDone={(name) => {
                 setAdding(false);
-                if (name) todoActions.addProject(name);
+                if (name) {
+                  todoActions.addProject(name);
+                  onPick();
+                }
               }}
             />
           </div>
         )}
       </div>
-      <button onClick={() => setAdding(true)} className="pressable flex h-7 shrink-0 items-center gap-1.5 rounded-[8px] px-2 text-footnote text-label-3 hover:text-label-2">
+      <button
+        onClick={() => setAdding(true)}
+        className="pressable flex h-7 shrink-0 items-center gap-1.5 rounded-[8px] px-2 text-footnote text-label-3 hover:text-label-2"
+      >
         <Plus size={12} weight="bold" /> {t("Neues Projekt")}
       </button>
     </nav>
@@ -149,7 +222,16 @@ function Projects({ projects, active, tasks, ringing }: { projects: Project[]; a
 /** The built-in first project is stored in English; show it in the interface language until it is renamed. */
 const projectName = (p: Project) => (p.id === DEFAULT_PROJECT.id && p.name === DEFAULT_PROJECT.name ? t("Persönlich") : p.name);
 
-function ProjectRow(props: { project: Project; active: boolean; ringing: boolean; open: number; next: Task | null; deletable: boolean }) {
+function ProjectRow(props: {
+  onPick: () => void;
+  linked: boolean;
+  project: Project;
+  active: boolean;
+  ringing: boolean;
+  open: number;
+  next: Task | null;
+  deletable: boolean;
+}) {
   const { project, active, ringing, open, next, deletable } = props;
   const [renaming, setRenaming] = useState(false);
   const [confirm, setConfirm] = useState(false);
@@ -162,14 +244,18 @@ function ProjectRow(props: { project: Project; active: boolean; ringing: boolean
   return (
     <div className="group relative">
       <button
-        onClick={() => todoActions.setActive(project.id)}
-        onDoubleClick={() => setRenaming(true)}
+        onClick={() => {
+          todoActions.setActive(project.id);
+          props.onPick();
+        }}
+        onDoubleClick={() => !props.linked && setRenaming(true)}
         aria-current={active ? "true" : undefined}
-        title={t("Doppelklick zum Umbenennen")}
+        title={props.linked ? "Microsoft To Do" : t("Doppelklick zum Umbenennen")}
         className={`pressable relative flex w-full flex-col rounded-[8px] px-2 py-1 text-start ${active ? "text-label" : "text-label-3 hover:text-label-2"}`}
       >
         {active && <motion.span layoutId="todo-project" className="absolute inset-0 rounded-[8px] bg-fill-2" transition={springs.snappy} />}
         <span className="relative flex w-full items-center gap-1.5">
+          {props.linked && <Cloud size={13} className="shrink-0 text-link" weight="duotone" />}
           {renaming ? (
             <NameInput
               initial={projectName(project)}
@@ -239,8 +325,28 @@ export function dueLabel(due: number, now: number): string {
   return new Intl.DateTimeFormat(locale(), { day: "numeric", month: "short" }).format(due);
 }
 
-function TaskRow({ task, now, ringing, editing, onEdit }: { task: Task; now: number; ringing: boolean; editing: boolean; onEdit: () => void }) {
+function TaskRow({
+  task,
+  linked,
+  now,
+  ringing,
+  editing,
+  onEdit,
+}: {
+  linked: boolean;
+  task: Task;
+  now: number;
+  ringing: boolean;
+  editing: boolean;
+  onEdit: () => void;
+}) {
   const [renaming, setRenaming] = useState(false);
+  const [deleting, confirmDelete] = useState(false);
+  useEffect(() => {
+    if (!deleting) return;
+    const timer = window.setTimeout(() => confirmDelete(false), 4000);
+    return () => clearTimeout(timer);
+  }, [deleting]);
   const color = colorVar(task.color);
   const overdue = !task.done && task.due !== null && task.due <= now;
   return (
@@ -296,12 +402,18 @@ function TaskRow({ task, now, ringing, editing, onEdit }: { task: Task; now: num
             <span className="flex shrink-0 items-center gap-1 text-caption font-medium text-orange">
               <AlarmIcon size={12} weight="fill" /> {t("Zeit ist um")}
             </span>
-            <button aria-label={t("10 Min. später")} title={t("10 Min. später")} onClick={() => todoActions.snooze(task.id)} className="pressable flex size-6 items-center justify-center text-label-2 hover:text-label">
+            <button
+              aria-label={t("10 Min. später")}
+              title={t("10 Min. später")}
+              onClick={() => todoActions.snooze(task.id)}
+              className="pressable flex size-6 items-center justify-center text-label-2 hover:text-label"
+            >
               <ClockClockwise size={14} weight="bold" />
             </button>
           </>
         ) : (
-          task.due !== null && !task.done && <span className={`tabular shrink-0 text-caption ${overdue ? "text-orange" : "text-label-3"}`}>{dueLabel(task.due, now)}</span>
+          task.due !== null &&
+          !task.done && <span className={`tabular shrink-0 text-caption ${overdue ? "text-orange" : "text-label-3"}`}>{dueLabel(task.due, now)}</span>
         )}
         <button
           aria-label={t("Zeit und Farbe")}
@@ -319,11 +431,16 @@ function TaskRow({ task, now, ringing, editing, onEdit }: { task: Task; now: num
           <Star size={14} weight={task.starred ? "fill" : "bold"} />
         </button>
         <button
-          aria-label={t("Löschen")}
-          onClick={() => todoActions.remove(task.id)}
-          className="pressable flex size-6 items-center justify-center text-label-4 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-label-2"
+          aria-label={deleting ? "Delete from Microsoft To Do?" : t("Löschen")}
+          title={linked ? "Delete from Microsoft To Do?" : t("Löschen")}
+          onClick={() => (linked && !deleting ? confirmDelete(true) : todoActions.remove(task.id))}
+          className={
+            deleting
+              ? "pressable rounded-full bg-red px-2 py-1 text-caption text-black"
+              : "pressable flex size-6 items-center justify-center text-label-4 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-label-2"
+          }
         >
-          <X size={13} weight="bold" />
+          {deleting ? t("Löschen?") : <X size={13} weight="bold" />}
         </button>
       </div>
       {editing && <TaskDetails task={task} onClose={onEdit} />}
@@ -389,7 +506,11 @@ function TaskDetails({ task, onClose }: { task: Task; onClose: () => void }) {
           { value: "1", label: t("Morgen") },
         ]}
       />
-      <button onClick={save} disabled={!parsed} className="pressable m3-morph h-6 rounded-full bg-primary px-2.5 text-caption font-medium text-on-primary disabled:opacity-35">
+      <button
+        onClick={save}
+        disabled={!parsed}
+        className="pressable m3-morph h-6 rounded-full bg-primary px-2.5 text-caption font-medium text-on-primary disabled:opacity-35"
+      >
         {t("Erinnern")}
       </button>
       {task.due !== null && (

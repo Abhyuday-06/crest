@@ -1,4 +1,28 @@
+#[path = "src/gmail_desktop.rs"]
+mod gmail_desktop;
+
+fn google_client() {
+    use std::{env, fs, path::PathBuf};
+    println!("cargo:rerun-if-env-changed=CREST_GOOGLE_DESKTOP_JSON");
+    println!("cargo:rerun-if-changed=src/gmail_desktop.rs");
+    let out = PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("gmail-client.json");
+    let data = match env::var_os("CREST_GOOGLE_DESKTOP_JSON") {
+        None => String::new(),
+        Some(file) => {
+            let file = PathBuf::from(file);
+            assert!(file.is_absolute() && file.is_file(), "Expected an absolute Google Desktop JSON file path");
+            assert!(file.metadata().unwrap().len() <= 65536, "Invalid Google desktop file");
+            println!("cargo:rerun-if-changed={}", file.display());
+            let raw = fs::read_to_string(file).expect("Cannot read Google desktop client");
+            let client = gmail_desktop::parse_app(&raw).expect("Expected Google's Desktop app download");
+            serde_json::to_string(&client).unwrap()
+        }
+    };
+    fs::write(out, data).unwrap();
+}
+
 fn main() {
+    google_client();
     // The exe icon is embedded as a resource. Without this, a new icon from `tauri icon`
     // only shows up once Cargo happens to rerun the build script.
     println!("cargo:rerun-if-changed=icons/icon.ico");

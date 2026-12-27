@@ -5,7 +5,7 @@
 // bar is drawn as the taskbar's Liquid Glass + over a session around it (liveForDock).
 
 import { createStore } from "../../lib/store";
-import { glassLive, noWinApis, isNative, onGlassLiveStop, onSessionState, type GlassLiveSupport, type GlassZone } from "../../platform/native";
+import { glassLive, noWinApis, isNative, onGlassLiveStop, onSessionState, onSnip, type GlassLiveSupport, type GlassZone } from "../../platform/native";
 import { settings } from "../../settings/store";
 import { viewZoom } from "../viewZoom";
 import { GLASS, LIVE_SETTLE_MS, liveAccepts, liveMetaOk, liveStep, liveZone, sameZone, zoneHolds, type LiveMeta, type LiveStep } from "./params";
@@ -14,6 +14,8 @@ import { GLASS, LIVE_SETTLE_MS, liveAccepts, liveMetaOk, liveStep, liveZone, sam
 export const liveSupport = createStore<GlassLiveSupport | null>(null);
 /** A live copy is in the glass's texture. */
 export const liveFrame = createStore(false);
+/** Snipping Tool takes one snapshot on entry. Pause the live copy briefly, also on cancel. */
+export const snipping = createStore(false);
 /** What stops the copy for the whole session (status://session): the lock, a remote client, the screen asleep or just back. */
 export const liveSession = createStore({ locked: false, remote: false, asleep: false });
 
@@ -105,7 +107,8 @@ async function run(call: Api, step: NonNullable<LiveStep>) {
     refused = step.on && !ok;
     if (!step.on) {
       have = null;
-      dropLive();
+      // Keep the last safe texture while Windows snapshots the surface.
+      if (!snipping.get()) dropLive();
     }
   } else if (step.do === "start") {
     floor = maxGen + 1;
@@ -192,6 +195,12 @@ export function setLiveRenderer(r: LiveRenderer | null) {
   } else restartLive();
 }
 
+const uploads = new Set<() => void>();
+export function onGlassUpload(listener: () => void) {
+  uploads.add(listener);
+  return () => { uploads.delete(listener); };
+}
+
 /** A frame from Rust; snapshot.ts hands over the `glass-live` ones. Never write into it (snapshot.ts receive says why). */
 export function receiveLive(meta: unknown, data: ArrayBuffer) {
   if (!liveMetaOk(meta, data.byteLength)) return;
@@ -199,6 +208,7 @@ export function receiveLive(meta: unknown, data: ArrayBuffer) {
   const win = [Math.round(innerWidth * devicePixelRatio), Math.round(innerHeight * devicePixelRatio)] as const;
   if (!renderer || !liveAccepts({ want: want !== null, floor, last }, meta, win, data.byteLength)) return;
   if (!renderer.uploadLive(meta, new Uint8Array(data, 0, meta.w * meta.h * 4))) return;
+  for (const onUpload of uploads) onUpload();
   last = { gen: meta.gen, seq: meta.seq };
   if (!liveFrame.get()) liveFrame.set(true);
 }
@@ -233,6 +243,12 @@ export function startGlassLive(wants: () => boolean = notchWants) {
         () => liveSupport.set({ supported: false, reason: "failed" }),
       );
     ask(3);
+    let resume = 0;
+    onSnip(() => {
+      window.clearTimeout(resume);
+      snipping.set(true);
+      resume = window.setTimeout(() => snipping.set(false), 4500);
+    });
     onGlassLiveStop(({ gen, reason }) => {
       maxGen = Math.max(maxGen, gen);
       // An older session's end, while a newer one starts, changes nothing; the end of one whose start has not answered yet does.
@@ -253,7 +269,8 @@ export function startGlassLive(wants: () => boolean = notchWants) {
   }
   // Asked at load with the state as it is, once Rust has said whether it can run, and again on every change.
   const sync = () => {
-    const on = wants() && liveSupport.get()?.supported === true;
+    const on = wants() && liveSupport.get()?.supported === true && !snipping.get();
+    if (!snipping.get() && !on && liveFrame.get()) dropLive();
     if (on === exclude && excluded !== null) return;
     exclude = on;
     // Also when the refusal came after the switch went off (its command was still out): on again, the exclusion is asked for again.
@@ -263,6 +280,7 @@ export function startGlassLive(wants: () => boolean = notchWants) {
   resync = sync;
   settings.subscribe(sync);
   liveSupport.subscribe(sync);
+  snipping.subscribe(sync);
   sync();
   // A new rate is a new session, as a new zone is.
   let fps = settings.get().themes.glassFps;

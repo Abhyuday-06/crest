@@ -950,9 +950,9 @@
     "id": "gmail",
     "category": "Online and mail",
     "label": "Gmail",
-    "item": null,
+    "item": "gmail",
     "variant": null,
-    "status": "dashboard-only",
+    "status": "configured-but-untested",
     "url": "https://mail.google.com"
   }
 ]

@@ -24,6 +24,8 @@ import { READING_GAP, ReadingView, readingWidth, useReadings } from "./parts/Rea
 import { Clock, clockWidth } from "./parts/Clock";
 import { TimerPart, timerWidth } from "./parts/TimerPart";
 import { DiscordPart, discordWidth } from "./parts/DiscordPart";
+import { mailBadge } from "../../features/gmail/store";
+import { MailPart, mailWidth } from "./parts/MailPart";
 import { GithubPart, githubWidth, useGithubToday } from "./parts/GithubPart";
 import { LeetcodePart, leetcodeWidth, useLeetcodeToday } from "./parts/LeetcodePart";
 import { WeatherPart, useWeatherNow, weatherWidth } from "./parts/WeatherPart";
@@ -93,6 +95,7 @@ export function CompactRow({ room, scale, covered, onWidth }: { room: number; sc
   const dots = usePrivacyDots();
   const awakeOn = !!awake.use();
   const scheduledPower = powerTimer.use();
+  const mail = mailBadge.use();
   const gh = useGithubToday();
   const lc = useLeetcodeToday();
   const weather = useWeatherNow(closed.parts.weather);
@@ -138,6 +141,7 @@ export function CompactRow({ room, scale, covered, onWidth }: { room: number; sc
     if (id === "timer" && running) fixed(id, timerWidth(timer.get().duration), () => <TimerPart paused={covered} />);
     else if (id === "discord" && call) fixed(id, discordWidth(speakers), () => <DiscordPart call={call} paused={covered} showSpeakers={speakers} />);
     else if (id === "equalizer" && np && playing) fixed(id, 16, () => <Equalizer playing={np.isPlaying && !covered} />);
+    else if (id === "gmail" && mail) fixed(id, mailWidth(mail), () => <MailPart badge={mail} />);
     else if (id === "github" && gh) fixed(id, githubWidth(gh.count), () => <GithubPart count={gh.count} level={gh.level} />);
     else if (id === "leetcode" && lc) fixed(id, leetcodeWidth(lc.count), () => <LeetcodePart count={lc.count} level={lc.level} />);
     else if (id === "weather" && weather) fixed(id, weatherWidth(), () => <WeatherPart now={weather} />);
@@ -203,7 +207,7 @@ export function CompactRow({ room, scale, covered, onWidth }: { room: number; sc
         <motion.div key={chosen} className="absolute inset-y-0 left-1/2 w-0" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: fade }} exit={{ opacity: 0, transition: fade }}>
           <AnimatePresence initial={false}>
             {plan.parts.map((p) => (
-              <Slot key={p.id} x={p.left + p.width / 2 - width / 2} width={p.width} tool={partTool(p.id)}>
+              <Slot key={p.id} id={p.id} x={p.left + p.width / 2 - width / 2} width={p.width} tool={partTool(p.id)}>
                 {parts.find((x) => x.item.id === p.id)!.draw(p)}
               </Slot>
             ))}
@@ -219,12 +223,13 @@ export function CompactRow({ room, scale, covered, onWidth }: { room: number; sc
  * `x` is its centre: the spring moves that, and the width changes at once around it, so no layout runs per frame.
  * `tool`: the tool a click or a hover over it opens (Notch.tsx reads data-open).
  */
-function Slot({ x, width, tool, children }: { x: number; width: number; tool: string | null; children: ReactNode }) {
+function Slot({ id, x, width, tool, children }: { id: string; x: number; width: number; tool: string | null; children: ReactNode }) {
   const scale = useMotionValue(1);
   const opacity = useTransform(scale, (v) => Math.max(0, (v - 0.82) / 0.18) ** 2);
   return (
     <motion.div
       data-open={tool ?? undefined}
+      data-dock-part={id}
       className="absolute inset-y-0 flex items-center justify-center"
       style={{ scale, opacity, width, marginLeft: -width / 2 }}
       initial={{ scale: 0.82, x }}

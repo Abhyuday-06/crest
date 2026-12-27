@@ -13,6 +13,12 @@ mod calendar;
 #[cfg(windows)]
 mod cloud;
 #[cfg(windows)]
+mod todo_graph;
+#[cfg(windows)]
+mod gmail;
+#[cfg(windows)]
+mod gmail_desktop;
+#[cfg(windows)]
 mod reports;
 #[cfg(windows)]
 mod camera;
@@ -180,7 +186,7 @@ pub(crate) fn own_page(url: &tauri::Url) -> bool {
 /// What the settings window may not call: commands that act on the window calling them (its hit zone, its focus, its
 /// glass) or apply the settings to the system. The notch applies what the settings window saves, so only it does that.
 const SETTINGS_DENIED: &[&str] = &[
-    "desktop_bind", "recovery_complete", "dock_result",
+    "clipboard_recycle_shot", "desktop_bind", "gmail_manage", "gmail_inbox", "gmail_body", "gmail_mark_read", "gmail_open", "todo_graph", "todo_setup_result", "recovery_complete", "dock_result",
     "display_apply", "keyboard_focus", "set_hit_rect", "set_pet_rect", "set_pinned", "set_passthrough", "notch_pointer", "memory_low", "hotkeys_apply",
     "launcher_shortcuts", "launcher_add_file", "clipboard_mode", "tray_texts", "media_pin", "status_configure", "status_bar", "notices_configure",
     "notices_banners", "notices_sounds", "discord_configure", "downloads_configure", "sharing_hide", "keep_awake_set",
@@ -239,7 +245,7 @@ const TASKBAR_ALLOWED: &[&str] = &[
     "taskbar_desktop_icons", "taskbar_desktop_icons_set", "taskbar_hotspot", "taskbar_hotspot_set", "taskbar_toggles", "taskbar_airplane_set", "taskbar_night_set", "taskbar_dnd_set",
     "secret_has", "portfolio_fetch", "portfolio_record", "agents_list", "colour_pick",
     "clipboard_list", "clipboard_copy", "clipboard_paste", "clipboard_preview", "clipboard_text", "clipboard_delete", "clipboard_clear",
-    "clipboard_read", "clipboard_open_qr",
+    "clipboard_read", "clipboard_open_qr", "clipboard_recycle_shot",
     "ai_chat", "ai_cancel", "launcher_apps", "launcher_add_file",
     "capture_list", "capture_details", "capture_start", "capture_stop", "capture_pause", "capture_state", "capture_delete",
     "screentime_days", "wallpaper_seed", "wallpaper_current", "wallpaper_list", "wallpaper_set", "wallpaper_step", "wallpaper_fit", "wallpaper_folder",
@@ -477,6 +483,8 @@ pub fn run() {
             clipboard::clipboard_delete,
             clipboard::clipboard_clear,
             clipboard::clipboard_preview,
+            #[cfg(windows)]
+            clipboard::screenshot::clipboard_recycle_shot,
             clipboard::clipboard_read,
             clipboard::clipboard_open_qr,
             clipboard::clipboard_paste_files,
@@ -988,6 +996,20 @@ pub fn run() {
             calendar::calendar_fetch,
             #[cfg(windows)]
             cloud::cloud_connect,
+            #[cfg(windows)]
+            gmail::gmail_manage,
+            #[cfg(windows)]
+            gmail::gmail_inbox,
+            #[cfg(windows)]
+            gmail::gmail_body,
+            #[cfg(windows)]
+            gmail::gmail_mark_read,
+            #[cfg(windows)]
+            gmail::gmail_open,
+            #[cfg(windows)]
+            todo_graph::todo_graph,
+            #[cfg(windows)]
+            todo_graph::todo_setup_result,
             #[cfg(windows)]
             cloud::cloud_disconnect,
             #[cfg(windows)]

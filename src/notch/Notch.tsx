@@ -43,11 +43,14 @@ import type { GlassMode } from "./glass/GlassLayer";
 import { barInk, barRect, barRide, useBarDrop, usePlainDrop } from "./glass/bar";
 import { CLOSE_SETTLE_MS, HUD_LIVE_LINGER_MS, SNAPSHOT_STALE_MS, dockNeed, dropLens, glassAllowed, glassShape, liveNeed, snapshotLead } from "./glass/params";
 import { contrastMore, dropSnapshot, glassBroken, reducedTransparency, requestSnapshot, snapshot } from "./glass/snapshot";
-import { dropLive, liveForDock, liveForHud, liveFrame, liveSession, liveSupport, restartLive, wantLive } from "./glass/live";
+import { restWhenStill } from "./glass/rest";
+import { onGlassUpload, dropLive, liveForDock, liveForHud, liveFrame, liveSession, liveSupport, restartLive, wantLive } from "./glass/live";
 import { ClosedResize, ClosedResizeBar, closedEdit, closedLive } from "./ClosedResize";
 import { appDrop, drop, filesDrop, takeDropped } from "../platform/drop";
 import { hoverDelayMs, settings, updateSettings } from "../settings/store";
 import { toolOff } from "../settings/tools";
+import { edgeSpeed, insertion, reorder } from "./reorder";
+import { compactPress } from "./compactPress";
 import { createStore } from "../lib/store";
 import { dockLook } from "../features/taskbar/look";
 import { dragThreshold } from "../features/taskbar/panelModel";
@@ -584,14 +587,11 @@ export function Notch() {
     if (status === "open") refreshTheme();
   }, [status]);
 
-  // Closed for a while → WebView2 may trim memory; back to normal on the first touch
-  // (peek), so the hover delay covers paging it back in before the notch opens; not while the closed notch draws a live copy, which
-  // uploads and draws up to 30 times a second (Frames per second).
+  // Keep the live texture intact. Only changing frames or user input need the normal memory target.
   useEffect(() => {
-    if (status !== "closed" || liveReady) return setMemoryLow(false);
-    const id = window.setTimeout(() => setMemoryLow(true), MEMORY_LOW_AFTER_MS);
-    return () => window.clearTimeout(id);
-  }, [status, liveReady]);
+    if (status !== "closed") return setMemoryLow(false);
+    return restWhenStill(MEMORY_LOW_AFTER_MS, setMemoryLow, onGlassUpload);
+  }, [status]);
 
   // The live glass's zone (glass/live.ts): the closed shape's hover nudge and room for the bend around it, once the panel has closed
   // (the peek stops it, the panel takes its own copy). Natively the window is the page; in the browser the notch sits in the view.
@@ -736,7 +736,10 @@ export function Notch() {
           sticky.onPointerMove(e);
           if (status !== "open") pointed.current = { tool: partTarget(e), notice: noticeAt(e.clientX, e.clientY), at: Date.now() };
         }}
-        onPointerDown={focus || editing ? undefined : drag.onPointerDown}
+        onPointerDown={focus || editing ? undefined : (e) => {
+          if (status !== "open" && e.shiftKey && compactPress(e, side)) return;
+          drag.onPointerDown(e);
+        }}
         // In Tauri, hover comes from the Rust poll (useNativeBridge), not the DOM.
         onPointerEnter={isNative || hoverOff ? undefined : onPointerEnter}
         onPointerLeave={() => {
@@ -1138,7 +1141,7 @@ const Dock = memo(function Dock({ tabs, activeId, liquid, fades, top, plus, name
           onSelect={openSettings}
         />
       </div>
-      <DockDrop root={root} tabs={tabs} top={top} />
+      <DockDrop root={root} strip={strip} tabs={tabs} top={top} />
     </div>
   );
 });
@@ -1149,10 +1152,10 @@ const select = (id: string) => navigate(id);
 /**
  * A tool dragged off the tool bar (toolDrag): its icon under the pointer and, beside the Dock on the tool view's side (above it, or
  * below it with the bar on top), the trash. Let go on the trash once it is armed (useTrashArmed) and the tool is switched off in its
- * place, as its switch in Settings > Tools does; anywhere else nothing changes, as the order is Settings' to change. Both inside the
+ * place, as its switch in Settings > Tools does. Releasing in the strip changes only the visible order. Both inside the
  * panel, which the shape clips, over the tool view.
  */
-function DockDrop({ root, tabs, top }: { root: RefObject<HTMLDivElement | null>; tabs: NotchTab[]; top: boolean }) {
+function DockDrop({ root, strip, tabs, top }: { root: RefObject<HTMLDivElement | null>; strip: RefObject<HTMLDivElement | null>; tabs: NotchTab[]; top: boolean }) {
   const drag = toolDrag.use();
   const dragging = drag !== null;
   const disc = useRef<HTMLSpanElement>(null);
@@ -1165,6 +1168,41 @@ function DockDrop({ root, tabs, top }: { root: RefObject<HTMLDivElement | null>;
   armedTrash.current = armed ? trash : null;
   const shown = useRef<string[]>([]);
   shown.current = tabs.map((tab) => tab.id);
+  const marker = useRef<HTMLSpanElement>(null);
+  // Read live rectangles so a named tool, zoom, an RTL strip and edge
+  // scrolling all agree with the mark drawn at release.
+  const placement = useCallback((id: string, x: number, y: number) => {
+    const list = strip.current;
+    if (!list) return null;
+    const r = list.getBoundingClientRect();
+    if (x < r.left - 2 || x > r.right + 2 || y < r.top - 4 || y > r.bottom + 4) return null;
+    const dir = getComputedStyle(list).direction === "rtl" ? -1 : 1;
+    const slots = Array.from(list.querySelectorAll<HTMLElement>("[data-tool]"), (button) => {
+      const b = button.getBoundingClientRect();
+      return {id: button.dataset.tool!, start: dir === 1 ? b.left : -b.right, end: dir === 1 ? b.right : -b.left};
+    });
+    const move = insertion(slots, id, dir * x);
+    return {move, x: move && Math.min(r.right, Math.max(r.left, dir * move.at)), y: r.top, speed: edgeSpeed(x, r.left, r.right)};
+  }, [strip]);
+  useLayoutEffect(() => {
+    if (!drag || !marker.current || !strip.current || !root.current) return;
+    const line = marker.current, list = strip.current, host = root.current;
+    let frame = 0;
+    const paint = () => {
+      const p = placement(drag.id, drag.x, drag.y);
+      line.hidden = !p?.move;
+      if (p && p.x !== null) {
+        const box = host.getBoundingClientRect(), z = viewZoom();
+        line.style.transform = "translate(" + ((p.x - box.left) / z - 1.5) + "px," + ((p.y - box.top) / z + 4) + "px)";
+      }
+      if (!p?.speed || list.scrollWidth <= list.clientWidth) return;
+      const before = list.scrollLeft;
+      list.scrollLeft += p.speed;
+      if (before !== list.scrollLeft) frame = requestAnimationFrame(paint);
+    };
+    paint();
+    return () => cancelAnimationFrame(frame);
+  }, [drag, placement, root, strip]);
   // Over the glass the panel's red is the glass's, held to its veil and not to this glyph's --color-notch; the theme's own red is.
   // The cover's backdrop gives the panel Dark's ink whole, which holds already.
   const theme = activeTheme.use();
@@ -1174,14 +1212,22 @@ function DockDrop({ root, tabs, top }: { root: RefObject<HTMLDivElement | null>;
     if (!dragging) return;
     const onUp = (m: PointerEvent) => {
       const d = toolDrag.get(), box = armedTrash.current;
-      if (!d || d.pointerId !== m.pointerId || !box || !inBox(box, d.x, d.y)) return;
+      if (!d || d.pointerId !== m.pointerId) return;
+      const cur = settings.get().tools;
+      const move = placement(d.id, m.clientX, m.clientY)?.move;
+      if (move) {
+        const tools = reorder(cur, shown.current, d.id, move.to, (t) => t.id);
+        if (tools !== cur) updateSettings({ tools });
+        return;
+      }
+      if (!box || !inBox(box, m.clientX, m.clientY)) return;
       // The page and the release run in one task, so these are the saved tools of this moment; the last tool left writes nothing.
-      const cur = settings.get().tools, next = toolOff(cur, d.id, shown.current);
+      const next = toolOff(cur, d.id, shown.current);
       if (next !== cur) updateSettings({ tools: next });
     };
     addEventListener("pointerup", onUp, true);
     return () => removeEventListener("pointerup", onUp, true);
-  }, [dragging]);
+  }, [dragging, placement]);
 
   const at = drag && root.current?.getBoundingClientRect();
   const I = drag ? tabs.find((tab) => tab.id === drag.id)?.icon : undefined;
@@ -1198,6 +1244,7 @@ function DockDrop({ root, tabs, top }: { root: RefObject<HTMLDivElement | null>;
         className={`absolute left-1/2 z-30 -ml-5 ${top ? "top-full mt-2" : "bottom-full mb-2"}`}
         style={backdrop ? undefined : { ["--color-red" as string]: theme.vars["--color-red"] }}
       />
+      {drag && <span hidden ref={marker} aria-hidden className="pointer-events-none absolute left-0 top-0 z-30 h-7 w-[3px] rounded-full bg-link shadow-[0_0_7px_var(--color-link)]" />}
       {drag && at && I && (
         // Under Material lifted on a tonal disc at level 4, as on the bar; as far out as it pads in, so the icon stays centred.
         <span

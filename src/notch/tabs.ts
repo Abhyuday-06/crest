@@ -4,6 +4,7 @@ import {
   BellSimple,
   Calculator,
   CalendarBlank,
+  EnvelopeSimple,
   CheckCircle,
   ClipboardText,
   CloudSun,
@@ -53,7 +54,7 @@ import { lazyView } from "../lib/lazyView";
 /** Tools built on Windows APIs with no Mac version yet (src-tauri/src/macos/); a Mac doesn't list them. */
 /** Tools whose backend has no Linux version yet (wallpapers and screen time answer "unsupported" there). */
 const NOT_ON_LINUX = new Set(["wallpapers", "screentime"]);
-const WINDOWS_ONLY = new Set(["shelf", "system", "discord", "vault", "terminal", "launcher", "notices", "capture", "recorder", "camera", "files"]);
+const WINDOWS_ONLY = new Set(["gmail", "shelf", "system", "discord", "vault", "terminal", "launcher", "notices", "capture", "recorder", "camera", "files"]);
 
 /** Of those, the ones that have a Linux version (src-tauri/src/linux/): Linux lists them. */
 const LINUX_TOOLS = new Set(["system", "notices", "capture", "camera"]);
@@ -117,6 +118,7 @@ export const tabs: NotchTab[] = ([
   { id: "leetcode", hue: "amber", label: "LeetCode", icon: LeetcodeLogo, size: { w: 520, h: 248 }, View: lazyView(() => import("../features/leetcode/LeetcodeView").then((m) => m.LeetcodeView)) },
   // Its size is the bar clock's Calendar half too (CLOCK_CALENDAR, taskbar/panelModel.ts): change both.
   { id: "calendar", hue: "red", label: "Kalender", icon: CalendarBlank, size: { w: 560, h: 340 }, View: lazyView(() => import("../features/calendar/CalendarView").then((m) => m.CalendarView)) },
+  { id: "gmail", hue: "sky", label: "Gmail", icon: EnvelopeSimple, size: { w: 570, h: 364 }, View: lazyView(() => import("../features/gmail/GmailView").then((m) => m.GmailView)) },
   { id: "notices", hue: "amber", label: "Mitteilungen", icon: BellSimple, size: { w: 560, h: 320 }, View: lazyView(() => import("../features/notices/NoticesView").then((m) => m.NoticesView)) },
   { id: "capture", hue: "cyan", label: "Erfassen", icon: Camera, size: { w: 620, h: 336 }, View: lazyView(() => import("../features/capture/CaptureView").then((m) => m.CaptureView)) },
   { id: "recorder", hue: "rose", label: "Rekorder", icon: Waveform, size: { w: 520, h: 280 }, View: lazyView(() => import("../features/recorder/RecorderView").then((m) => m.RecorderView)) },

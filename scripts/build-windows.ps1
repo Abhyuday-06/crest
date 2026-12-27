@@ -1,6 +1,6 @@
 # From the project root, using the MSVC toolchain. No signing or publishing.
 [CmdletBinding()]
-param([switch]$SkipInstall,[switch]$SkipTests,[switch]$SkipInstaller,[switch]$StageOnly,[switch]$Candidate)
+param([switch]$SkipInstall,[switch]$SkipTests,[switch]$SkipInstaller,[switch]$StageOnly,[switch]$Candidate,[string]$GoogleDesktopJson)
 $ErrorActionPreference = 'Stop'
 if ($env:OS -ne 'Windows_NT') { throw 'Run this script on Windows.' }
 $root = Split-Path -Parent $PSScriptRoot
@@ -20,8 +20,13 @@ function Test-CrestBinary {
         if ($reader.ReadInt32() -ne 0x4550 -or $reader.ReadUInt16() -ne $Machine) { throw "Wrong PE architecture $File" }
     } finally { $reader.Dispose() }
 }
+$oldGoogleDesktopJson=$env:CREST_GOOGLE_DESKTOP_JSON
 Push-Location -LiteralPath $root
 try {
+    if ($GoogleDesktopJson) {
+        if ($StageOnly) { throw 'A Google desktop client requires a new build.' }
+        $env:CREST_GOOGLE_DESKTOP_JSON=(Resolve-Path -LiteralPath $GoogleDesktopJson -ErrorAction Stop).Path
+    }
     $hostLine = (rustc -vV | Select-String '^host:').ToString()
     if ($hostLine -match 'x86_64-pc-windows-msvc') { $arch='x64'; $machine=34404 }
     elseif ($hostLine -match 'aarch64-pc-windows-msvc') { $arch='arm64'; $machine=43620 }
@@ -91,4 +96,4 @@ try {
     }
     $hashes | Set-Content -LiteralPath (Join-Path $dest 'SHA256SUMS.txt') -Encoding ASCII
     Write-Output $hashes
-} finally { Pop-Location }
+} finally { $env:CREST_GOOGLE_DESKTOP_JSON=$oldGoogleDesktopJson; Pop-Location }

@@ -5,6 +5,7 @@ import { ROW } from "../../../notch/row/layout";
 import { Marquee } from "../../../notch/row/Marquee";
 import { fontEpoch, measureText } from "../../../notch/row/measure";
 import { partInfo } from "../../../notch/row/partInfo";
+import { MailPart, mailWidth } from "../../../notch/row/parts/MailPart";
 import type { PartId } from "../../../notch/row/parts";
 import { DISCORD_WIDTH, DiscordPart } from "../../../notch/row/parts/DiscordPart";
 import { DownloadsPart, downloadsCaption, downloadsWidth } from "../../../notch/row/parts/DownloadsPart";
@@ -173,6 +174,8 @@ function part(id: PartId, ctx: WidgetContext): Body | null {
     }
     case "discord":
       return f.call && { node: <DiscordPart call={f.call} paused={paused} />, width: DISCORD_WIDTH };
+    case "gmail":
+      return f.gmail && { node: <MailPart badge={f.gmail} />, width: mailWidth(f.gmail) };
     case "github":
       if (variantOf(variants, "github") === "overview")
         return f.githubOverview && { node: <GithubOverviewPart {...f.githubOverview} />, width: githubOverviewWidth(f.githubOverview) };
@@ -258,6 +261,7 @@ const SLICES: Record<PartId, (keyof BarFeed)[]> = {
   calendar: ["next"],
   downloads: ["downloads"],
   discord: ["call"],
+  gmail: ["gmail"],
   github: ["github", "githubOverview"],
   leetcode: ["leetcode"],
   script: ["script"],

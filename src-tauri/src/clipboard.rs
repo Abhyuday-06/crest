@@ -33,6 +33,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_0, INP
 use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 
 use crate::now_ms;
+#[cfg(windows)]
+pub(crate) mod screenshot;
 
 // The Win32 name on a Mac too, so the call sites below are the same on both.
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -96,6 +98,9 @@ impl StoredImage {
 
 struct Entry {
     id: u64,
+    // Copying a card back to Windows changes its display time, not the original capture time.
+    #[cfg(windows)]
+    captured_at: u64,
     content: Content,
     item: ClipItem,
 }
@@ -367,6 +372,8 @@ pub fn clipboard_clear(app: AppHandle, state: State<'_, ClipboardState>) {
 #[derive(Serialize)]
 pub struct Preview {
     src: String,
+    #[cfg(windows)]
+    shot: Option<screenshot::Target>,
     width: u32,
     height: u32,
 }
@@ -399,7 +406,11 @@ impl Picture {
 }
 
 #[tauri::command]
-pub async fn clipboard_preview(id: u64, state: State<'_, ClipboardState>) -> Result<Option<Preview>, String> {
+pub async fn clipboard_preview(id: u64, app: AppHandle, state: State<'_, ClipboardState>) -> Result<Option<Preview>, String> {
+    #[cfg(not(windows))]
+    let _ = app;
+    #[cfg(windows)]
+    let origin = screenshot::origin(&state, id);
     let Some(source) = Picture::of(&state, id) else { return Ok(None) };
     tauri::async_runtime::spawn_blocking(move || {
         let rgba = source.rgba()?;
@@ -409,7 +420,12 @@ pub async fn clipboard_preview(id: u64, state: State<'_, ClipboardState>) -> Res
         let small = image::imageops::resize(&rgba, w, h, image::imageops::FilterType::Triangle);
         let mut png = Vec::new();
         small.write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png).ok()?;
-        Some(Preview { src: format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png)), width, height })
+        #[cfg(windows)]
+        let shot = origin.and_then(|origin| screenshot::lookup(&app, &origin, &rgba));
+        Some(Preview {
+            #[cfg(windows)]
+            shot,
+            src: format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png)), width, height })
     })
     .await
     .map_err(|e| e.to_string())
@@ -685,6 +701,8 @@ fn add(state: &ClipboardState, content: Content) {
         if let Some(i) = entries.iter().position(|e| same(&e.content, &content)) {
             let mut entry = entries.remove(i);
             entry.item.copied_at = now_ms();
+            #[cfg(windows)]
+            { entry.captured_at = entry.item.copied_at; }
             entries.insert(0, entry);
             return;
         }
@@ -698,7 +716,11 @@ fn add(state: &ClipboardState, content: Content) {
     // Outside the lock: a file thumbnail decodes an image and would block the history commands.
     let Some(item) = describe(id, &content) else { return };
     let mut entries = state.entries.lock().unwrap();
-    entries.insert(0, Entry { id, content, item });
+    entries.insert(0, Entry {
+        #[cfg(windows)]
+        captured_at: item.copied_at,
+        id, content, item
+    });
 
     let mut images = 0;
     entries.retain(|e| {

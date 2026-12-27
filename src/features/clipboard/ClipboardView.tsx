@@ -29,7 +29,7 @@ import { content, fade, springs } from "../../design/motion";
 import { HeaderActions, HeaderButton } from "../../notch/header";
 import { MAX_SIZE, requestSize } from "../../notch/size";
 import { findTab } from "../../notch/tabs";
-import { clipboard, useClipboard, type ClipItem, type ClipPreview } from "../../platform/clipboard";
+import { clipboard, recycleShot, useClipboard, type ClipItem, type ClipPreview } from "../../platform/clipboard";
 import { noWinApis } from "../../platform/native";
 import { Redacted, Segmented } from "../../ui/controls";
 import { settings } from "../../settings/store";
@@ -64,7 +64,7 @@ const PREVIEW_MAX_H = 290;
 /** Gap + row below the image (size, buttons). */
 const PREVIEW_CHROME = 46;
 
-type LoadedPreview = ClipPreview & { w: number; h: number };
+type LoadedPreview = ClipPreview & { entryId: number; w: number; h: number };
 
 /**
  * History as a horizontal card row, newest on the left. The wheel scrolls sideways,
@@ -186,7 +186,7 @@ export function ClipboardView() {
 
       <AnimatePresence>
         {previewId !== null && preview && (
-          <PreviewPane key="preview" id={previewId} preview={preview} paste={pasteOn} onPick={() => void pick(previewId, pasteOn)} onClose={() => setPreviewId(null)} />
+          <PreviewPane key={previewId} id={previewId} preview={preview} paste={pasteOn} onPick={() => void pick(previewId, pasteOn)} onClose={() => setPreviewId(null)} />
         )}
       </AnimatePresence>
       <ClipDecodePane id={previewId} onClose={() => setPreviewId(null)} />
@@ -231,7 +231,7 @@ function usePreview(id: number | null, onFail: (id: number) => void): LoadedPrev
       const base = findTab("clipboard")!.size;
       // As tall as possible without growing past the window.
       const h = Math.min(PREVIEW_MAX_H, MAX_SIZE.h - base.h - PREVIEW_CHROME, ((base.w - 32) * p.height) / p.width);
-      setData({ ...p, w: (h * p.width) / p.height, h });
+      setData({ ...p, entryId: id, w: (h * p.width) / p.height, h });
       requestSize("clipboard", { w: base.w, h: base.h + h + PREVIEW_CHROME });
     });
     return () => {
@@ -239,7 +239,7 @@ function usePreview(id: number | null, onFail: (id: number) => void): LoadedPrev
     };
   }, [id]);
   useEffect(() => () => requestSize("clipboard", null), []);
-  return data;
+  return data?.entryId === id ? data : null;
 }
 
 /**
@@ -283,6 +283,26 @@ function useImageWords(id: number) {
 function PreviewPane({ id, preview, paste, onPick, onClose }: { id: number; preview: LoadedPreview; paste: boolean; onPick: () => void; onClose: () => void }) {
   const words = useImageWords(id);
   const { action } = words;
+  const [confirm, setConfirm] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const [error, setError] = useState("");
+  const { shot } = preview;
+  const remove = async () => {
+    if (!shot || removing) return;
+    setRemoving(true);
+    try {
+      const path = await recycleShot(id, shot.token);
+      void import("../capture/store").then(({ libraryEpoch, saved }) => {
+        libraryEpoch.set((n) => n + 1);
+        if (saved.get()?.path === path) saved.set(null);
+      });
+      // The history update closes this preview, even if another card was selected in the meantime.
+    } catch (e) {
+      setRemoving(false);
+      setConfirm(false);
+      if (e !== "cancelled") setError(e === "changed" ? "File changed. Reopen the preview." : "Couldn’t delete the screenshot.");
+    }
+  };
   return (
     <motion.div
       className="flex min-h-0 flex-1 flex-col items-center gap-1.5 px-4 pt-2.5"
@@ -305,15 +325,29 @@ function PreviewPane({ id, preview, paste, onPick, onClose }: { id: number; prev
           />
         </AnimatePresence>
       </div>
-      <div className="flex w-full items-center justify-between" style={{ maxWidth: Math.max(preview.w, 240) }}>
+      {confirm && shot ? (
+        <div role="group" aria-label="Delete screenshot" className="flex w-full items-center gap-2 text-caption">
+          <span className="min-w-0 flex-1 truncate" title={shot.path}>Move {shot.name} to the Recycle Bin?</span>
+          <button className="pressable shrink-0 rounded-full bg-fill-2 px-2.5 py-1 hover:bg-fill-3" disabled={removing} onClick={() => setConfirm(false)}>Cancel</button>
+          <button className="pressable shrink-0 rounded-full bg-red/15 px-2.5 py-1 font-medium text-red hover:bg-red/25" disabled={removing} onClick={() => void remove()}>
+            {removing ? "Moving…" : "Move to Recycle Bin"}
+          </button>
+        </div>
+      ) : (
+      <div className="flex w-full items-center justify-between" style={{ maxWidth: Math.max(preview.w, shot ? 480 : 240) }}>
         <span aria-live="polite" className="tabular flex min-w-0 items-center gap-1 truncate text-caption text-label-3">
-          {words.note ?? (
+          {error || words.note || (
             <>
               <ArrowsOutSimple size={11} weight="bold" /> {preview.width} × {preview.height}
             </>
           )}
         </span>
         <div className="flex shrink-0 gap-0.5">
+          {shot && !error && (
+            <button title={shot.path} className="pressable flex shrink-0 items-center gap-1 rounded-full px-2 text-caption text-label-2 hover:bg-red/15 hover:text-red" onClick={() => setConfirm(true)}>
+              <Trash size={13} weight="bold" /> Delete from PC
+            </button>
+          )}
           {action.kind !== "none" && (
             <HeaderButton label={action.kind === "open" ? t("{name} öffnen", { name: action.host }) : t("QR-Inhalt kopieren")} onClick={words.pressQr}>
               {action.kind === "open" ? <ArrowSquareOut size={13} weight="bold" /> : <QrCode size={13} weight="bold" />}
@@ -333,6 +367,7 @@ function PreviewPane({ id, preview, paste, onPick, onClose }: { id: number; prev
           </HeaderButton>
         </div>
       </div>
+      )}
     </motion.div>
   );
 }

@@ -44,6 +44,14 @@ An explicit setup or restore launch writes a small `dock-result.txt` in the loca
 
 When Windows blocks scanning, open the Wi-Fi panel and use **Show nearby networks · Windows**. The panel also offers a link to Location settings. Windows decides whether it can share nearby networks with desktop apps. After granting access you can retry with Refresh. See [Microsoft's Wi-Fi location guidance](https://learn.microsoft.com/en-us/windows/win32/nativewifi/wi-fi-access-location-changes).
 
+## Connect Gmail
+
+For a sign-in-only release, run `.\scripts\build-windows.ps1 -GoogleDesktopJson 'C:\private\crest-desktop.json'` in the build shell. See the [publisher steps](docs/integrations.md#one-time-setup-for-the-publisher). Without a bundled client, **Gmail → Publisher setup** accepts a local import. No Google setup is required to compile or use the rest of Crest.
+
+## Connect Microsoft To Do
+
+For optional two-way sync, run `.\scripts\setup-todo.ps1` once from this checkout under your Windows account. Open **To-dos → Microsoft To Do** in Crest to sign in and select lists. [Setup and sync behavior](docs/integrations.md#microsoft-to-do-on-windows) also covers portable copies and disconnection.
+
 ## Choose features independently
 
 - Under **Settings → Taskbar**, enable the Crest taskbar and **Unified bar**. Start opens Crest search. Shift-click Start opens Windows Start. Choose top or bottom in the bar's appearance settings. The centred layout uses a full-width arrangement for capsule or tile selections. Turn off Unified bar to return to the original layout. Hiding the Windows taskbar is a separate opt-in.

@@ -72,7 +72,7 @@ fn encoded(params: &[(&str, &str)]) -> String {
     u.query_pairs_mut().extend_pairs(params);
     u.query().unwrap_or("").into()
 }
-async fn token(g: bool, params: &[(&str, &str)]) -> Result<Value, String> {
+pub(crate) async fn token(g: bool, params: &[(&str, &str)]) -> Result<Value, String> {
     let url = if g {
         "https://oauth2.googleapis.com/token".into()
     } else {
@@ -116,7 +116,7 @@ async fn access(p: &str, generation: &str, write: bool) -> Result<String, String
     }
     Ok(field(&next, "access_token")?.to_owned())
 }
-fn parse_callback(line: &str, state: &str) -> Option<String> {
+fn parse_callback(line: &str, state: &str) -> Option<Result<String, String>> {
     let path = line.strip_prefix("GET ")?.split_whitespace().next()?;
     if !path.starts_with("/?") {
         return None;
@@ -130,19 +130,147 @@ fn parse_callback(line: &str, state: &str) -> Option<String> {
     if value("state")? != state {
         return None;
     }
-    value("code").filter(|v| !v.is_empty())
+    if let Some(error) = value("error") {
+        return Some(Err(match error.as_str() {
+            "access_denied" => "cancelled",
+            "admin_policy_enforced" | "org_internal" => "admin",
+            _ => "permission",
+        }
+        .into()));
+    }
+    value("code").filter(|v| !v.is_empty()).map(Ok)
 }
 async fn receive(listener: TcpListener, state: &str) -> Result<String, String> {
     use tokio::io::AsyncReadExt;
-    let (mut stream, _) = listener.accept().await.map_err(|_| "loopback")?;
-    let mut line = String::new();
-    BufReader::new((&mut stream).take(8192))
-        .read_line(&mut line)
+    // A browser can preconnect, close a socket, or request a favicon before
+    // sending the callback. Only a reply for this attempt completes the wait.
+    loop {
+        let (mut stream, _) = listener.accept().await.map_err(|_| "loopback")?;
+        let mut line = String::new();
+        if !matches!(
+            tokio::time::timeout(
+                Duration::from_secs(2),
+                BufReader::new((&mut stream).take(8192)).read_line(&mut line)
+            )
+            .await,
+            Ok(Ok(1..))
+        ) || !line.ends_with('\n')
+        {
+            continue;
+        }
+        let Some(result) = parse_callback(&line, state) else {
+            let _ = stream
+                .write_all(
+                    b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                )
+                .await;
+            continue;
+        };
+        let message = if result.is_ok() {
+            "Return to Crest to check the connection. You can close this tab."
+        } else {
+            "Sign-in was not approved. Return to Crest to try again."
+        };
+        let response = format!("HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n{message}");
+        let _ = stream.write_all(response.as_bytes()).await;
+        return result;
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SignInBrowser {
+    Default,
+    Chrome,
+}
+
+pub(crate) fn chrome_path() -> Option<std::path::PathBuf> {
+    ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"]
+        .into_iter()
+        .filter_map(std::env::var_os)
+        .map(|root| std::path::PathBuf::from(root).join(r"Google\Chrome\Application\chrome.exe"))
+        .find(|path| path.is_absolute() && path.is_file())
+}
+
+async fn launch_sign_in(url: String, browser: SignInBrowser) -> Result<(), String> {
+    // ShellExecute can wait on the default handler. Don't block cancellation.
+    let launch = tauri::async_runtime::spawn_blocking(move || match browser {
+        SignInBrowser::Default => crate::open_url(&url),
+        SignInBrowser::Chrome => {
+            let mut chrome = std::process::Command::new(chrome_path().ok_or("browser")?);
+            chrome.args(["--new-window", &url]);
+            crate::spawn_and_reap(chrome).map_err(|_| "browser".to_owned())
+        }
+    });
+    match tokio::time::timeout(Duration::from_secs(15), launch).await {
+        Ok(Ok(Ok(()))) => Ok(()),
+        _ => Err("browser".into()),
+    }
+}
+
+/// Shared system-browser PKCE flow. A Gmail grant never substitutes for a calendar grant.
+pub(crate) async fn authorize(
+    g: bool,
+    client: &str,
+    desktop_key: &str,
+    scope: &str,
+    choose_account: Option<SignInBrowser>,
+) -> Result<Value, String> {
+    let listener = TcpListener::bind(("127.0.0.1", 0))
         .await
         .map_err(|_| "loopback")?;
-    let result = parse_callback(&line, state);
-    let _=stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nCache-Control: no-store\r\nConnection: close\r\n\r\nReturn to Crest to check the connection.").await;
-    result.ok_or_else(|| "cancelled".into())
+    let redirect = format!(
+        "http://127.0.0.1:{}/",
+        listener.local_addr().map_err(|_| "loopback")?.port()
+    );
+    let state = random_hex(32)?;
+    let verifier = random_hex(32)?;
+    let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
+    let auth = if g {
+        "https://accounts.google.com/o/oauth2/v2/auth".into()
+    } else {
+        format!("{MS}authorize")
+    };
+    let mut args = vec![
+        ("client_id", client),
+        ("response_type", "code"),
+        ("redirect_uri", &*redirect),
+        ("scope", scope),
+        ("code_challenge", &*challenge),
+        ("code_challenge_method", "S256"),
+        ("state", &*state),
+    ];
+    if g {
+        args.extend([
+            ("access_type", "offline"),
+            (
+                "prompt",
+                if choose_account.is_some() {
+                    "select_account consent"
+                } else {
+                    "consent"
+                },
+            ),
+        ])
+    }
+    launch_sign_in(
+        format!("{auth}?{}", encoded(&args)),
+        choose_account.unwrap_or(SignInBrowser::Default),
+    )
+    .await?;
+    let code = tokio::time::timeout(Duration::from_secs(180), receive(listener, &state))
+        .await
+        .map_err(|_| "timeout")??;
+    let mut fields = vec![
+        ("grant_type", "authorization_code"),
+        ("code", &*code),
+        ("redirect_uri", &*redirect),
+        ("client_id", client),
+        ("code_verifier", &*verifier),
+    ];
+    if g && !desktop_key.is_empty() {
+        fields.push(("client_secret", desktop_key))
+    }
+    token(g, &fields).await
 }
 
 #[tauri::command]
@@ -161,54 +289,13 @@ pub async fn cloud_connect(
     {
         return Err("client-id".into());
     }
-    let listener = TcpListener::bind(("127.0.0.1", 0))
-        .await
-        .map_err(|_| "loopback")?;
-    let redirect = format!(
-        "http://127.0.0.1:{}/",
-        listener.local_addr().map_err(|_| "loopback")?.port()
-    );
-    let state = random_hex(32)?;
-    let verifier = random_hex(32)?;
-    let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
     let scope=match(g,write){
         (true,true)=>"https://www.googleapis.com/auth/calendar.calendarlist.readonly https://www.googleapis.com/auth/calendar.events",
         (true,false)=>"https://www.googleapis.com/auth/calendar.calendarlist.readonly https://www.googleapis.com/auth/calendar.events.readonly",
         (false,true)=>"offline_access Calendars.ReadWrite",
         (false,false)=>"offline_access Calendars.Read"
     };
-    let auth = if g {
-        "https://accounts.google.com/o/oauth2/v2/auth".into()
-    } else {
-        format!("{MS}authorize")
-    };
-    let mut args = vec![
-        ("client_id", &*client),
-        ("response_type", "code"),
-        ("redirect_uri", &*redirect),
-        ("scope", scope),
-        ("code_challenge", &*challenge),
-        ("code_challenge_method", "S256"),
-        ("state", &*state),
-    ];
-    if g {
-        args.extend([("access_type", "offline"), ("prompt", "consent")])
-    }
-    crate::open_url(&format!("{auth}?{}", encoded(&args))).map_err(|_| "browser")?;
-    let code = tokio::time::timeout(Duration::from_secs(180), receive(listener, &state))
-        .await
-        .map_err(|_| "timeout")??;
-    let mut fields = vec![
-        ("grant_type", "authorization_code"),
-        ("code", &*code),
-        ("redirect_uri", &*redirect),
-        ("client_id", &*client),
-        ("code_verifier", &*verifier),
-    ];
-    if g && !desktop_key.is_empty() {
-        fields.push(("client_secret", &desktop_key))
-    }
-    let creds = token(g, &fields).await?;
+    let creds = authorize(g, &client, &desktop_key, scope, None).await?;
     let refresh = field(&creds, "refresh_token")?.to_owned();
     let url = if g {
         "https://www.googleapis.com/calendar/v3/users/me/calendarList?maxResults=250"
@@ -439,11 +526,55 @@ pub async fn cloud_create(
     Ok(field(&result, "id")?.to_owned())
 }
 
+#[tokio::test]
+async fn callback_waits_for_the_right_browser_reply() {
+    use tokio::{io::AsyncReadExt, net::TcpStream};
+    let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+    let endpoint = listener.local_addr().unwrap();
+    let task = tokio::spawn(receive(listener, "wanted"));
+    drop(TcpStream::connect(endpoint).await.unwrap());
+    for (path, status) in [
+        ("/favicon.ico", "404"),
+        ("/?state=old&code=ignored", "404"),
+        ("/?state=wanted&code=accepted", "200"),
+    ] {
+        let mut client = TcpStream::connect(endpoint).await.unwrap();
+        client
+            .write_all(format!("GET {path} HTTP/1.1\r\n\r\n").as_bytes())
+            .await
+            .unwrap();
+        let mut response = String::new();
+        tokio::time::timeout(Duration::from_secs(3), client.read_to_string(&mut response))
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(response.starts_with(&format!("HTTP/1.1 {status}")));
+        assert!(!response.contains("wanted") && !response.contains("accepted"));
+    }
+    assert_eq!(task.await.unwrap().unwrap(), "accepted");
+}
+
+#[test]
+fn callback_only_reports_denial_for_the_active_attempt() {
+    assert!(parse_callback("GET /?error=access_denied&state=old HTTP/1.1", "new").is_none());
+    for (error, reason) in [
+        ("access_denied", "cancelled"),
+        ("admin_policy_enforced", "admin"),
+        ("other", "permission"),
+    ] {
+        let request = format!("GET /?error={error}&state=new HTTP/1.1");
+        assert_eq!(
+            parse_callback(&request, "new"),
+            Some(Err(reason.to_owned()))
+        );
+    }
+}
+
 #[test]
 fn fixtures() {
     assert_eq!(
-        parse_callback("GET /?code=x&state=abc HTTP/1.1", "abc").as_deref(),
-        Some("x")
+        parse_callback("GET /?code=x&state=abc HTTP/1.1", "abc"),
+        Some(Ok("x".to_owned()))
     );
     assert!(parse_callback("GET /?code=x&state=xyz HTTP/1.1", "abc").is_none());
     assert_eq!(status(429), Err("rate-limit".into()));

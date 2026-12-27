@@ -1,5 +1,7 @@
 // Data model of the to-dos: projects, tasks, order and the migration from the old flat list. Pure.
 
+import { validConnection, type Connection } from "./syncModel.ts";
+
 export const TASK_COLORS = ["red", "orange", "yellow", "green", "blue"] as const;
 export type TaskColor = (typeof TASK_COLORS)[number];
 
@@ -18,7 +20,7 @@ export interface Task {
   createdAt: number;
   doneAt: number | null;
 }
-export interface TodoState { projects: Project[]; active: string; tasks: Task[] }
+export interface TodoState { projects: Project[]; active: string; tasks: Task[]; microsoft?: Connection }
 
 export const DEFAULT_PROJECT: Project = { id: "personal", name: "Personal" };
 
@@ -59,10 +61,20 @@ export function migrate(saved: unknown, legacy: unknown, now: number): TodoState
       .filter((t): t is Task => !!t)
       .map((t) => (ids.has(t.projectId) ? t : { ...t, projectId: projects[0].id }));
     const active = typeof saved.active === "string" && ids.has(saved.active) ? saved.active : projects[0].id;
-    return { projects, active, tasks };
+    return { projects, active, tasks, ...(validConnection(saved.microsoft) && { microsoft: saved.microsoft }) };
   }
   const tasks = (Array.isArray(legacy) ? legacy : []).map((t, i) => task(t, DEFAULT_PROJECT.id, i, now)).filter((t): t is Task => !!t);
   return { projects: [DEFAULT_PROJECT], active: DEFAULT_PROJECT.id, tasks };
+}
+
+/** Keep at least one local project and handle Microsoft list selection separately. */
+export function removeLocalProject(s: TodoState, id: string): TodoState {
+  const links = s.microsoft?.links ?? [];
+  if (s.projects.length <= links.length + 1 || links.some((l) => l.project === id)) return s;
+  const projects = s.projects.filter((p) => p.id !== id);
+  if (projects.length === s.projects.length) return s;
+  const fallback = projects.find((p) => !links.some((l) => l.project === p.id))!;
+  return { ...s, projects, active: s.active === id ? fallback.id : s.active, tasks: s.tasks.filter((t) => t.projectId !== id) };
 }
 
 /** Starred first, then the earliest due, then the newest; done at the bottom, last done first. */

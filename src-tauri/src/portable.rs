@@ -121,6 +121,7 @@ pub fn create_window(app: &App) -> tauri::Result<WebviewWindow> {
         builder = builder.initialization_script("window.__CREST_RECOVERY__ = true;");
     } else {
         match std::env::args().nth(1).as_deref() {
+            Some("--setup-todo") => builder = builder.initialization_script("window.__CREST_TODO__ = true;"),
             Some("--frosted-dock") => builder = builder.initialization_script("window.__CREST_DOCK__ = 'apply';"),
             Some("--restore-dock") => builder = builder.initialization_script("window.__CREST_DOCK__ = 'restore';"),
             _ => {}

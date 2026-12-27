@@ -68,10 +68,11 @@ function applyHotkeys() {
   const barSearch = !noWinApis && !hotkeysPaused(s.gaming.mode, fullscreen.get());
   const win = !noWinApis && s.taskbar.winTap, alt = !noWinApis && s.taskbar.altTab;
   const suspended = paused || !barSearch;
-  const gestures = String(win) + alt + suspended;
+  const snip = !s.presentation.hideFromCapture && (s.themes.glass || (s.taskbar.enabled && (s.taskbar.glass || s.taskbar.autoHide)));
+  const gestures = String(win) + alt + suspended + snip;
   if (isNative && !noWinApis && gestures !== lastGestures) {
     lastGestures = gestures;
-    void invoke("desktop_bind", { win, alt, suspended }).catch(() => {
+    void invoke("desktop_bind", { win, alt, suspended, snip }).catch(() => {
       if (gestures === lastGestures) updateSettings(cur => ({taskbar:{...cur.taskbar,winTap:false,altTab:false}}));
     });
   }

@@ -244,6 +244,7 @@ const sectionPage: Record<string, PageId> = {
   trading: "accounts",
   vault: "tools",
   todos: "tools",
+  gmail: "tools",
   water: "tools",
   terminal: "tools",
   themes: "themes",
@@ -1677,9 +1678,9 @@ function PetSettingsRows() {
 }
 
 /** Closed-row parts fed by Windows-only code (hardware readings, the Discord tool, the download watcher, the Bluetooth batteries). */
-const NO_MAC_PARTS = new Set<PartId>(["readings", "discord", "downloads", "bluetooth"]);
+const NO_MAC_PARTS = new Set<PartId>(["gmail", "readings", "discord", "downloads", "bluetooth"]);
 /** On Linux the hardware readings and the Bluetooth batteries have a backend; the Discord tool and the download watcher do not. */
-const NO_LINUX_PARTS = new Set<PartId>(["discord", "downloads"]);
+const NO_LINUX_PARTS = new Set<PartId>(["gmail", "discord", "downloads"]);
 
 /** Parts of the closed row (notch and capsule share them): drag to reorder, switch on/off. Same pattern as `Tools()`. */
 function ClosedParts() {
@@ -1694,6 +1695,7 @@ function ClosedParts() {
   const iconColors = useIconColors();
   // What a part shows nothing without; the part itself says so while it is on.
   const needs: Partial<Record<PartId, string | false>> = {
+    gmail: !tools.some((x) => x.id === "gmail" && x.enabled) && "Enable Gmail in Tools",
     calendar: !tools.some((x) => x.id === "calendar" && x.enabled) && t("Braucht das Tool Kalender"),
     script: !(notices.enabled && notices.cli) && t("Braucht Live-Mitteilungen und crest-notify"),
     github: !github.user.trim() && t("Braucht deinen GitHub-Namen"),

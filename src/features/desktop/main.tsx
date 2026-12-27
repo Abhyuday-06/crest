@@ -13,6 +13,7 @@ import { MagnifyingGlass, SquaresFour } from "../../ui/iconset";
 import "./desktop.css";
 
 type Action = "search" | "switch" | "next" | "previous" | "commit" | "close";
+type SwitchEvent = Action | { key: string };
 const preview = !isNative && import.meta.env.DEV;
 const dismiss = (restore = false) => {
   if (isNative) void invoke("desktop_close", { restore });
@@ -27,7 +28,18 @@ function Desktop() {
   const [index, select] = useState(0);
   const [loading, pending] = useState(false);
   const list = useRef<HTMLDivElement>(null);
-  const state = useRef({ version: 0, active: false, loaded: false, commit: false, index: 0, items: [] as WindowEntry[], q: "", busy: false });
+  const input = useRef<HTMLInputElement>(null);
+  const state = useRef({
+    version: 0,
+    active: false,
+    held: false,
+    loaded: false,
+    commit: false,
+    index: 0,
+    items: [] as WindowEntry[],
+    q: "",
+    busy: false,
+  });
   const s = state.current;
   const commit = () => {
     if (s.busy || !s.active) return;
@@ -38,19 +50,91 @@ function Desktop() {
     const item = ranked(s.items, s.q)[s.index];
     s.busy = true;
     if (!item) return dismiss(true);
-    void invoke("desktop_activate", { id: item.id }).then(done, () => dismiss(true));
+    // A blur or Windows taking over can close the panel before IPC returns.
+    // A late answer must never dismiss a newer switch or restore the old app.
+    const version = s.version;
+    void invoke("desktop_activate", { id: item.id, switcher: true }).then(
+      () => {
+        if (s.version === version) done();
+      },
+      (error) => {
+        if (s.version === version && error !== "superseded") dismiss(true);
+      },
+    );
   };
   const move = (by: number) => {
     s.index = s.loaded ? cycle(s.index, by, ranked(s.items, s.q).length) : s.index + by;
     select(s.index);
   };
+  const filterBy = (value: string) => {
+    setFilter((s.q = value));
+    select((s.index = 0));
+  };
+  const switchKey = (key: string, edit: boolean) => {
+    if (!s.active || s.busy || s.commit) return false;
+    if (key === "Escape") {
+      s.active = false;
+      dismiss(true);
+    } else if (key === "Enter") {
+      commit();
+    } else if (key === "ArrowRight" || key === "ArrowLeft") {
+      move(key === "ArrowRight" ? 1 : -1);
+    } else if (key === "ArrowDown" || key === "ArrowUp") {
+      move(key === "ArrowDown" ? 3 : -3);
+    } else {
+      if (!edit) return false;
+      const field = input.current;
+      // More than one accelerator may arrive before React paints. Use the
+      // same current value for the next edit and for an immediate Alt-up.
+      const next = editFilter(s.q, key, field?.selectionStart ?? s.q.length, field?.selectionEnd ?? s.q.length);
+      if (!next) return false;
+      filterBy(next.text);
+      if (field) {
+        field.focus({ preventScroll: true });
+        field.value = next.text;
+        field.setSelectionRange(next.caret, next.caret);
+      }
+    }
+    return true;
+  };
+  useLayoutEffect(() => {
+    if (mode !== "switch") return;
+    const focus = () => input.current?.focus({ preventScroll: true });
+    const onKey = (e: KeyboardEvent) => {
+      if (!s.active || e.isComposing || e.defaultPrevented) return;
+      if (e.key === "Tab") {
+        e.preventDefault();
+        move(e.shiftKey ? -1 : 1);
+        return;
+      }
+      // Some WebView2 versions deliver Alt shortcuts directly to the DOM.
+      // Also handle focus landing on the surface or a card before the input.
+      // A system key can arrive without the Alt flag when focus changes.
+      // Only Tab-initiated sessions own typing until the native Alt release.
+      const edit = !e.ctrlKey && !e.metaKey && (s.held || e.altKey || e.target !== input.current);
+      if (switchKey(e.key, edit)) e.preventDefault();
+    };
+    focus();
+    window.addEventListener("focus", focus);
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("focus", focus);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [mode]);
   useEffect(() => {
     if (!isNative) return;
-    const off = getCurrentWebviewWindow().listen<Action>("desktop://action", ({ payload: a }) => {
+    const off = getCurrentWebviewWindow().listen<SwitchEvent>("desktop://action", ({ payload: a }) => {
+      if (typeof a === "object") {
+        switchKey(a.key, true);
+        return;
+      }
       if (a === "commit") return commit();
       if (a === "close" || a === "search") {
         s.version++;
         s.active = false;
+        s.held = false;
+        setFilter((s.q = ""));
         view(a === "search" ? a : null);
         setEntries([]);
         s.items = [];
@@ -59,7 +143,7 @@ function Desktop() {
       const by = a === "previous" ? -1 : 1;
       if (s.active) return move(by);
       const version = ++s.version;
-      Object.assign(s, { active: true, loaded: false, commit: false, index: by, q: "", busy: false });
+      Object.assign(s, { active: true, held: a !== "switch", loaded: false, commit: false, index: by, q: "", busy: false });
       setFilter("");
       pending(true);
       view("switch");
@@ -73,7 +157,9 @@ function Desktop() {
           move(0);
           if (s.commit) commit();
         },
-        () => dismiss(true),
+        () => {
+          if (s.version === version) dismiss(true);
+        },
       );
     });
     void off.then(() => invoke("desktop_ready"));
@@ -124,31 +210,9 @@ function Desktop() {
       className="crest-desktop text-label"
       data-view={mode}
       onKeyDownCapture={(e) => {
-        if (e.key === "Escape") {
+        if (mode === "search" && e.key === "Escape") {
           e.preventDefault();
-          s.active = false;
           dismiss(true);
-          return;
-        }
-        if (mode !== "switch" || e.nativeEvent.isComposing) return;
-        if (e.altKey && !e.ctrlKey && !e.metaKey && e.target instanceof HTMLInputElement) {
-          const field = e.target;
-          const next = editFilter(field.value, e.key, field.selectionStart ?? 0, field.selectionEnd ?? 0);
-          if (next) {
-            e.preventDefault();
-            setFilter((s.q = next.text));
-            select((s.index = 0));
-            queueMicrotask(() => field.setSelectionRange(next.caret, next.caret));
-            return;
-          }
-        }
-        const delta: Record<string, number> = { Tab: e.shiftKey ? -1 : 1, ArrowRight: 1, ArrowLeft: -1, ArrowDown: 3, ArrowUp: -3 };
-        if (e.key === "Enter") {
-          e.preventDefault();
-          commit();
-        } else if (delta[e.key]) {
-          e.preventDefault();
-          move(delta[e.key]);
         }
       }}
     >
@@ -159,17 +223,15 @@ function Desktop() {
           <div className="switch-header">
             <MagnifyingGlass size={18} weight="bold" aria-hidden />
             <input
+              ref={input}
               autoFocus
               type="search"
+              maxLength={256}
               className="min-w-0 flex-1 bg-transparent text-body"
               aria-label={t("Fenster suchen")}
               placeholder={t("Fenster suchen")}
               value={filter}
-              onChange={(e) => {
-                s.q = e.target.value;
-                setFilter(s.q);
-                select((s.index = 0));
-              }}
+              onChange={(e) => filterBy(e.target.value)}
             />
             <span className="switch-count" aria-live="polite">
               {loading ? "…" : shown.length ? `${index + 1} / ${shown.length}` : "0"}

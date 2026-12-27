@@ -37,6 +37,23 @@ test("switcher retains duplicate titles, initials, typos and wraps", () => {
   assert.equal(cycle(0, -1, 2), 1);
   assert.equal(cycle(0, 1, 0), -1);
 });
+test("held-Alt typing narrows the list and commits the edited title instead of the initial selection", () => {
+  const windows = [
+    { id: 10, app: "Editor", title: "Notes" },
+    { id: 20, app: "Browser", title: "Mail" },
+    { id: 30, app: "Terminal", title: "Crest build" },
+  ];
+  let q = "";
+  for (const key of ["c", "r", "a", "Backspace", "e", "s", "t"]) {
+    q = editFilter(q, key, q.length, q.length)!.text;
+  }
+  assert.equal(q, "crest");
+  assert.equal(ranked(windows, q)[0].id, 30);
+  assert.equal(ranked(windows, "terminal")[0].id, 30);
+  assert.equal(ranked(windows, "absent")[0], undefined);
+  assert.equal(editFilter("x".repeat(256), "a", 0, 1)?.text.length, 256);
+  assert.equal(editFilter("x".repeat(255), "🐦", 0, 0), null);
+});
 test("shell changes require explicit opt-in", () => {
   const s = normalizeTaskbar({ enabled: true, hideWindows: 1, winTap: "yes", altTab: 1 });
   assert.ok(!s.hideWindows && !s.winTap && !s.altTab && !s.unified);

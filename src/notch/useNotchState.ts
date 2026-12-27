@@ -109,7 +109,7 @@ export function useNotchState(onOpening?: RefObject<(() => void) | null>) {
     (ms: number, s: NotchStatus) => {
       window.clearTimeout(timer.current);
       timer.current = window.setTimeout(() => {
-        if (s === "open" && statusRef.current === "peek" && noticeHover.get()) return;
+        if (s === "open" && statusRef.current === "peek" && (noticeHover.get() || held())) return;
         setStatus(s);
       }, ms);
     },

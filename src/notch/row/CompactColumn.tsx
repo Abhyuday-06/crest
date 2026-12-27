@@ -45,6 +45,8 @@ import { ReadingView, readingWidth, useReadings } from "./parts/Readings";
 import { Clock, clockWidth } from "./parts/Clock";
 import { TimerPart, timerWidth } from "./parts/TimerPart";
 import { DISCORD_WIDTH, DiscordPart } from "./parts/DiscordPart";
+import { mailBadge } from "../../features/gmail/store";
+import { MailPart, mailWidth } from "./parts/MailPart";
 import { GithubPart, githubWidth, useGithubToday } from "./parts/GithubPart";
 import { LeetcodePart, leetcodeWidth, useLeetcodeToday } from "./parts/LeetcodePart";
 import { WeatherPart, useWeatherNow, weatherWidth } from "./parts/WeatherPart";
@@ -254,6 +256,7 @@ export function CompactColumn({ parts, room, onSize, hidden, refusal }: { parts:
   useRowVisible(parts);
   fontEpoch.use();
   const notice = useNoticeLine(hidden, refusal);
+  const mail = mailBadge.use();
   const gh = useGithubToday();
   const lc = useLeetcodeToday();
   const s = settings.use(), closed = s.closed;
@@ -280,6 +283,7 @@ export function CompactColumn({ parts, room, onSize, hidden, refusal }: { parts:
     if (id === "timer" && running) fixed.push({ id, w: timerWidth(timer.get().duration), h: 20, draw: () => <TimerPart paused={false} /> });
     else if (id === "discord" && call) fixed.push({ id, w: DISCORD_WIDTH, h: 20, draw: () => <DiscordPart call={call} paused={false} showSpeakers={s.discord.closedSpeakers} side /> });
     else if (id === "equalizer" && np && playing) fixed.push({ id, w: 16, h: 16, draw: () => <Equalizer playing={np.isPlaying} /> });
+    else if (id === "gmail" && mail) fixed.push({ id, w: mailWidth(mail), h: 17, draw: () => <MailPart badge={mail} /> });
     else if (id === "github" && gh) fixed.push({ id, w: githubWidth(gh.count), h: 16, draw: () => <GithubPart count={gh.count} level={gh.level} /> });
     else if (id === "leetcode" && lc) fixed.push({ id, w: leetcodeWidth(lc.count), h: 16, draw: () => <LeetcodePart count={lc.count} level={lc.level} /> });
     else if (id === "weather" && weather) fixed.push({ id, w: weatherWidth(), h: 16, draw: () => <WeatherPart now={weather} /> });
@@ -336,7 +340,7 @@ export function CompactColumn({ parts, room, onSize, hidden, refusal }: { parts:
       exit={{ opacity: 0, transition: content.exit }}
     >
       {shown.map((l, i) => (
-        <div key={l.id} data-open={partTool(l.id.startsWith("reading-") ? "readings" : l.id.split("-")[0]) ?? undefined} className="absolute inset-x-0 flex items-center justify-center" style={{ top: tops[i], height: l.h }}>
+        <div key={l.id} data-dock-part={l.id.startsWith("reading-") ? "readings" : l.id.split("-")[0]} data-open={partTool(l.id.startsWith("reading-") ? "readings" : l.id.split("-")[0]) ?? undefined} className="absolute inset-x-0 flex items-center justify-center" style={{ top: tops[i], height: l.h }}>
           {l.draw()}
         </div>
       ))}

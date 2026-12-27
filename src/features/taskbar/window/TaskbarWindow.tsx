@@ -69,6 +69,7 @@ import { SYS_INFO, SysButton } from "./SysItems";
 import { Tray, TrayDrop, trayLeave } from "./Tray";
 import { openUnread } from "./UnreadFaces";
 import { useAppFit } from "./useAppFit";
+import { snipping } from "../../../notch/glass/live";
 import { useAutoHide } from "./useAutoHide";
 import { UnifiedPill } from "./Unified";
 import { unifiedZones } from "../unified";
@@ -348,6 +349,7 @@ export function TaskbarWindow() {
   // With Slide and fade the shape also fades out as it goes and in as it comes back, on the slide's own spring so both end together;
   // its glass follows the same values, so the two read as one (#110).
   const fadeHide = s.taskbar.hideMotion === "fade";
+  const preparingCapture = snipping.use();
   const slideY = useMotionValue(0), slideOpacity = useMotionValue(1);
   // Whether the shape has finished fading out: until then, under Slide and fade, the glass stays to fade with it.
   const [faded, setFaded] = useState(false);
@@ -358,7 +360,7 @@ export function TaskbarWindow() {
   const slide = {
     initial: false,
     animate: { y: down ? slideBy(edge, height + gap) : 0, opacity: down && fadeHide ? 0 : 1 },
-    transition: springs.snappy,
+    transition: preparingCapture ? { duration: 0 } : springs.snappy,
     style: { y: slideY, opacity: slideOpacity },
     onAnimationComplete: () => setFaded(slideOpacity.get() === 0),
   } as const;
@@ -1361,7 +1363,9 @@ function useHitZone(
   const on = settings.use().taskbar.autoHide;
   const [band, setBand] = useState<Rect | null>(null);
   // A drag keeps the bar up.
-  const { down, aside } = useAutoHide({ band, open: hold.open || hold.dragging, attention: hold.attention });
+  const takingSnip = snipping.use();
+  const { down: autoDown, aside } = useAutoHide({ band, open: hold.open || hold.dragging, attention: hold.attention });
+  const down = autoDown && !takingSnip;
   const menu = useRef<HitRect | null>(null);
   // The preview card's zone, in a ref beside the menus': the panel closing would overwrite theirs.
   const preview = useRef<HitRect | null>(null);

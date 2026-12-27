@@ -20,7 +20,12 @@ export interface ClipItem {
 /** all = clipboard tool on, text = only Ask needs the latest text, off = neither. */
 export type ClipboardMode = "all" | "text" | "off";
 
+export function recycleShot(id: number, token: string) {
+  return invoke<string>("clipboard_recycle_shot", { id, token });
+}
+
 export interface ClipPreview {
+  shot?: { name: string; path: string; token: string } | null;
   src: string;
   width: number;
   height: number;

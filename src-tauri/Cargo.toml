@@ -17,6 +17,8 @@ crate-type = ["rlib"]
 store = []
 
 [build-dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
@@ -103,6 +105,8 @@ objc2-app-kit = { version = "0.3", default-features = false, features = [
 ] }
 
 [target.'cfg(windows)'.dependencies]
+encoding_rs = "0.8"
+html5ever = "0.39"
 # Already in the tree through the autostart plugin; startup.rs sets its Windows mode to the current user.
 auto-launch = "0.6"
 webview2-com = "0.39"

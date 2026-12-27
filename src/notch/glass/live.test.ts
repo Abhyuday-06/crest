@@ -52,6 +52,9 @@ export function onGlassLiveStop(handler: typeof page.stopped) {
   page.stopped = handler;
   return () => {};
 }
+export function onSnip() {
+  return () => {};
+}
 export function onSessionState(handler: typeof page.session) {
   page.session = handler;
   return () => {};
@@ -458,5 +461,38 @@ test("a new rate is a new session for the same zone; the same rate, or a rate wi
   t.live.wantLive(null);
   await t.answer("stop");
   page.settings.set({ themes: { glass: true, glassLive: true, glassFps: 20 } });
+  assert.equal(page.calls.length, 0);
+});
+
+test("Snipping Tool stops sampling before inclusion, keeps its last texture and resumes with exclusion first", async () => {
+  const t = await load();
+  await t.ready();
+  await t.run(1);
+  t.frame(1, 1);
+  assert.equal(t.live.liveFrame.get(), true);
+  t.live.snipping.set(true);
+  assert.equal(page.log.at(-1), "exclude false");
+  await t.answer("exclude");
+  t.frame(1, 2);
+  assert.equal(t.drawn.length, 1);
+  assert.equal(t.live.liveFrame.get(), true);
+  t.live.snipping.set(false);
+  assert.equal(page.log.at(-1), "exclude true");
+  await t.answer("exclude");
+  await t.answer("start", { gen: 2, ...ZONE });
+  t.frame(2, 1);
+  assert.equal(t.drawn.length, 2);
+});
+
+test("disabling glass during a snip does not turn it back on afterwards", async () => {
+  const t = await load();
+  await t.ready();
+  await t.run(1);
+  t.frame(1, 1);
+  t.live.snipping.set(true);
+  await t.answer("exclude");
+  page.settings.set({themes: {glass: false, glassLive: false}});
+  t.live.snipping.set(false);
+  assert.equal(t.live.liveFrame.get(), false);
   assert.equal(page.calls.length, 0);
 });

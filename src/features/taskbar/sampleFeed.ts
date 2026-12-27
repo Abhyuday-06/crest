@@ -109,6 +109,7 @@ export function sampleFeed(on: ClosedSettings["readings"]): BarFeed {
     ],
     readings,
     spark: SPARK,
+    gmail: { count: 3, stale: false, fresh: true },
     github: { count: 7, level: 2 },
     githubOverview: { stars: 1240, prs: 3, issues: 18 },
     leetcode: { count: 2, level: 1 },
