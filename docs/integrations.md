@@ -4,7 +4,7 @@ Local search, timers, the calendar, journal and the unified bar can run without 
 
 ## Gmail on Windows
 
-Open the envelope in the floating dock, select **Sign in with Google** and approve access in your browser. Use **Add account** for another inbox. A managed Workspace account may need administrator approval. You can use the rest of Crest without signing in.
+Expand the floating dock, open the envelope, select **Sign in with Google** and approve access in your browser. Use **Add account** for another inbox. A managed Workspace account may need administrator approval. You can use the rest of Crest without signing in.
 
 If you cannot find the sign-in tab, click **Open in Chrome** at the top of the Gmail panel. This option appears when Crest detects a standard Chrome installation on Windows. It starts a new sign-in in a separate Chrome window and leaves your default browser unchanged. Use the newest window and close any older sign-in tabs. **Cancel** stops the pending attempt immediately so you can use **Add account** again. Existing inboxes stay connected. If Google blocks an account, check the reason on Google's page. Changing browsers cannot override a school or workplace restriction.
 

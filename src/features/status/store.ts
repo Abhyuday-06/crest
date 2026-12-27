@@ -1,4 +1,5 @@
 import { createStore } from "../../lib/store";
+import { powerState } from "./power";
 import { status, windowShell, type StatusSeed } from "../../platform/services";
 import { alertsRevealNow, reveal as revealAlert } from "../../notch/revealer";
 import { clipboard } from "../../platform/clipboard";
@@ -33,7 +34,7 @@ const NET_AFTER_AIRPLANE_MS = 8000;
 export const statusAlert = createStore<StatusAlert | null>(null);
 
 /** The power state as sysevents.rs last told it, null until then; the glass reads its `saver` (src/notch/glass). */
-export const powerState = createStore<PowerState | null>(null);
+export { powerState };
 
 let started = false;
 

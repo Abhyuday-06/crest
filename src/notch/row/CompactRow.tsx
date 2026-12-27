@@ -26,6 +26,8 @@ import { TimerPart, timerWidth } from "./parts/TimerPart";
 import { DiscordPart, discordWidth } from "./parts/DiscordPart";
 import { mailBadge } from "../../features/gmail/store";
 import { MailPart, mailWidth } from "./parts/MailPart";
+import { RotatingStatus, statusWidth } from "./parts/RotatingStatus";
+import { foldBattery } from "./rotation";
 import { GithubPart, githubWidth, useGithubToday } from "./parts/GithubPart";
 import { LeetcodePart, leetcodeWidth, useLeetcodeToday } from "./parts/LeetcodePart";
 import { WeatherPart, useWeatherNow, weatherWidth } from "./parts/WeatherPart";
@@ -121,6 +123,8 @@ export function CompactRow({ room, scale, covered, onWidth }: { room: number; sc
   const lyricOnly = lyricsOn && music.notchLyrics && lyric && shown.lyrics ? lyric : null;
   // Only cover and lyrics while playing: keeps the rest of the row hidden before the first line, in long pauses and in songs without lyrics (#208).
   const musicOnly = lyricsEnabled && !!np && playing && music.closedMusicOnly === true;
+  const rotating = closed.rotateMail && closed.parts.gmail && !!mail && !lyricOnly && !musicOnly;
+  const fold = rotating && foldBattery(readings);
 
   const parts: { item: RowItem; draw: (p: PlacedPart) => ReactNode }[] = [];
   const fixed = (id: string, width: number, draw: () => ReactNode) => parts.push({ item: { id, kind: "fixed", width }, draw });
@@ -140,8 +144,14 @@ export function CompactRow({ room, scale, covered, onWidth }: { room: number; sc
     if (!lyricOnly && musicOnly && !shownWhileMusicOnly(id, gaming, !!titleLyric)) continue;
     if (id === "timer" && running) fixed(id, timerWidth(timer.get().duration), () => <TimerPart paused={covered} />);
     else if (id === "discord" && call) fixed(id, discordWidth(speakers), () => <DiscordPart call={call} paused={covered} showSpeakers={speakers} />);
-    else if (id === "equalizer" && np && playing) fixed(id, 16, () => <Equalizer playing={np.isPlaying && !covered} />);
-    else if (id === "gmail" && mail) fixed(id, mailWidth(mail), () => <MailPart badge={mail} />);
+    else if (id === "equalizer" && !rotating && np && playing) fixed(id, 16, () => <Equalizer playing={np.isPlaying && !covered} />);
+    else if (id === "gmail" && mail) {
+      if (rotating) fixed(id, statusWidth(), () => (
+        <RotatingStatus badge={mail} paused={hovered} covered={covered} playing={!!np?.isPlaying} battery={fold ? readings[0] : undefined}
+          batteryPinned={!fold && readings.some((reading) => reading.id === "battery")} />
+      ));
+      else fixed(id, mailWidth(mail), () => <MailPart badge={mail} />);
+    }
     else if (id === "github" && gh) fixed(id, githubWidth(gh.count), () => <GithubPart count={gh.count} level={gh.level} />);
     else if (id === "leetcode" && lc) fixed(id, leetcodeWidth(lc.count), () => <LeetcodePart count={lc.count} level={lc.level} />);
     else if (id === "weather" && weather) fixed(id, weatherWidth(), () => <WeatherPart now={weather} />);
@@ -166,7 +176,7 @@ export function CompactRow({ room, scale, covered, onWidth }: { room: number; sc
         item: { id, kind: "carousel", items: rings.map(() => RING), gap: RING_GAP },
         draw: (p) => <Carousel items={rings.map((r) => <Ring key={r.id} id={r.id} {...ringProps(r)} />)} gap={RING_GAP} window={p.window!} width={p.width} paused={hovered || covered} />,
       });
-    } else if (id === "readings" && readings.length) {
+    } else if (id === "readings" && readings.length && !fold) {
       // useReadings already leaves the part out when it is off and gaming is not forcing it on.
       parts.push({
         item: { id, kind: "carousel", items: readings.map((r) => readingWidth(r.id, !!r.reserveTime)), gap: READING_GAP },
@@ -207,7 +217,7 @@ export function CompactRow({ room, scale, covered, onWidth }: { room: number; sc
         <motion.div key={chosen} className="absolute inset-y-0 left-1/2 w-0" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: fade }} exit={{ opacity: 0, transition: fade }}>
           <AnimatePresence initial={false}>
             {plan.parts.map((p) => (
-              <Slot key={p.id} id={p.id} x={p.left + p.width / 2 - width / 2} width={p.width} tool={partTool(p.id)}>
+              <Slot key={p.id} id={p.id} x={p.left + p.width / 2 - width / 2} width={p.width} tool={p.id === "gmail" && rotating ? null : partTool(p.id)}>
                 {parts.find((x) => x.item.id === p.id)!.draw(p)}
               </Slot>
             ))}

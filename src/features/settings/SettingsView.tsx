@@ -1748,6 +1748,7 @@ function ClosedParts() {
                     />
                   ))}
                 {/* Not on a side edge: the narrow column shows the time alone. */}
+                {on && id === "gmail" && !across(dock.edge) && <SubSwitch label="Rotate status" checked={c.rotateMail} onChange={(rotateMail) => setClosed(() => ({ rotateMail }))} />}
                 {on && id === "clock" && !across(dock.edge) && <SubSwitch label={t("Datum")} checked={c.clockDate} onChange={(clockDate) => setClosed(() => ({ clockDate }))} />}
                 {on && id === "clock" && <SubSwitch label={t("Sekunden")} checked={c.clockSeconds} onChange={(clockSeconds) => setClosed(() => ({ clockSeconds }))} />}
                 {/* Every lyric in the closed notch, the lyrics-only row included, which shows lyrics with the title off too (#212). */}
